@@ -97,12 +97,22 @@ public static class WebExtensions
             options.ForwardLimit = 1;
             foreach (var proxy in security.KnownProxies)
             {
-                options.KnownProxies.Add(IPAddress.Parse(proxy));
+                if (!IPAddress.TryParse(proxy?.Trim(), out var address))
+                {
+                    throw new InvalidOperationException($"Security:KnownProxies entry '{proxy}' is not a valid IP address.");
+                }
+                options.KnownProxies.Add(address);
             }
             foreach (var network in security.KnownNetworks)
             {
-                var parts = network.Split('/');
-                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1])));
+                var parts = (network ?? string.Empty).Trim().Split('/');
+                if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var prefix)
+                    || !int.TryParse(parts[1], out var length)
+                    || length < 0 || length > (prefix.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128))
+                {
+                    throw new InvalidOperationException($"Security:KnownNetworks entry '{network}' is not valid CIDR notation, for example \"172.16.0.0/12\".");
+                }
+                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, length));
             }
         });
 

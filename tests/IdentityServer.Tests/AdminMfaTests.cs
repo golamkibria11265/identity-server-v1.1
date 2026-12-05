@@ -120,6 +120,24 @@ public partial class AdminMfaTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
+    public async Task Re_entering_the_correct_password_does_not_reset_the_wrong_code_count()
+    {
+        var admin = await factory.CreateUserAsync(roles: ["admin"]);
+        await EnrolAsync(admin.Email);
+
+        // A password-holder alternating "correct password" with one bad code each time must still reach the lockout.
+        for (var i = 0; i < 5; i++)
+        {
+            var (browser, next) = await PasswordStepAsync(admin.Email);
+            await SecondStepAsync(browser, next, "000000");
+        }
+
+        var (_, post) = await factory.TryBrowserLoginAsync(admin.Email, ApiFactory.StrongPassword);
+        Assert.Equal(HttpStatusCode.OK, post.StatusCode); // locked: the form is shown again, no redirect to the code page
+        Assert.Contains("locked", await post.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Ordinary_users_are_not_asked_for_a_second_factor()
     {
         var user = await factory.CreateUserAsync(roles: ["user"]);

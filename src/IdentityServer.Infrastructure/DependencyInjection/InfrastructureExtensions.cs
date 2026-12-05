@@ -61,6 +61,10 @@ public static class InfrastructureExtensions
         services.AddScoped<IAuditReader, AuditReader>();
         services.AddScoped<ISessionRevoker, OpenIddictSessionRevoker>();
         services.AddScoped<IUserNotifier, LoggingUserNotifier>(); // replace with an SMS/email implementation
+        if (environment.IsStrict())
+        {
+            services.AddHostedService<MissingNotifierStartupWarning>(); // loud, once per start, until a real notifier replaces the default
+        }
 
         // startup & background work
         services.AddScoped<IDataSeeder, RoleSeeder>();

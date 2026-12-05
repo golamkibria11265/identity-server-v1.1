@@ -65,14 +65,22 @@ public sealed class LoginModel(
 
         // Check the password (lockout enforced) and sign in separately, so the session records WHEN the user actually authenticated.
         // OIDC needs that moment for max_age and the ID token's auth_time; the cookie's own timestamp moves on every renewal.
-        var result = await signInManager.CheckPasswordSignInAsync(user, Input.Password, lockoutOnFailure: true);
-        if (result.IsLockedOut)
+        // The failed-attempt counter is NOT reset by a correct password here (CheckPasswordSignInAsync would do that): when a
+        // second factor follows, a password-holder could otherwise alternate "correct password" (reset) with authenticator
+        // code guesses and never reach the lockout. The counter is reset only once the whole sign-in has succeeded.
+        if (await userManager.IsLockedOutAsync(user))
         {
             await audit.WriteAsync("auth.login.locked", false, user.Id.ToString());
             return Fail("This account is temporarily locked. Try again later.");
         }
-        if (!result.Succeeded)
+        if (!await userManager.CheckPasswordAsync(user, Input.Password))
         {
+            await userManager.AccessFailedAsync(user);
+            if (await userManager.IsLockedOutAsync(user))
+            {
+                await audit.WriteAsync("auth.login.locked", false, user.Id.ToString());
+                return Fail("This account is temporarily locked. Try again later.");
+            }
             await audit.WriteAsync("auth.login.failure", false, user.Id.ToString(), "bad password");
             return Fail("Invalid credentials.");
         }
@@ -84,6 +92,8 @@ public sealed class LoginModel(
             var next = await PendingMfa.IsEnrolledAsync(userManager, user) ? PendingMfa.ChallengePage : PendingMfa.EnrollPage;
             return LocalRedirect(PendingMfa.NextUrl(next, returnUrl, Url));
         }
+
+        await userManager.ResetAccessFailedCountAsync(user);
 
         // A new session: its own id (sid, for back-channel logout), the moment of authentication and the method (RFC 8176 "pwd").
         await signInManager.SignInWithClaimsAsync(user, isPersistent: false,
