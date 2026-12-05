@@ -42,6 +42,18 @@ public class DynamicRegistrationTests(ApiFactory factory) : IClassFixture<ApiFac
     }
 
     [Fact]
+    public async Task Discovery_lists_the_api_scopes_but_not_the_administrators_only_one()
+    {
+        var discovery = await (await factory.CreateClient().GetAsync("/.well-known/openid-configuration")).ReadJsonAsync();
+        var scopes = discovery.GetProperty("scopes_supported").EnumerateArray().Select(e => e.GetString()!).ToList();
+
+        Assert.Contains("mcp:connect", scopes);
+        Assert.Contains("openid", scopes);
+        Assert.DoesNotContain("identity.manage", scopes);
+        Assert.Equal(scopes.Count, scopes.Distinct().Count());
+    }
+
+    [Fact]
     public async Task Rfc8414_metadata_matches_the_openid_configuration_and_advertises_registration()
     {
         using var app = Enabled();

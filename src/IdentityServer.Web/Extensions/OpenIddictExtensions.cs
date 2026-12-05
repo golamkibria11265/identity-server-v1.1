@@ -16,6 +16,7 @@ public static class OpenIddictExtensions
     {
         var token = configuration.GetOptions<TokenServerOptions>(TokenServerOptions.Section);
 
+        services.AddMemoryCache();
         services.AddOpenIddict()
             .AddCore(options => options.UseEntityFrameworkCore().UseDbContext<DotNetContext>())
             .AddServer(options =>
@@ -127,6 +128,10 @@ public static class OpenIddictExtensions
                 return default;
             })
             .SetOrder(int.MaxValue - 100_000));
+
+        options.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(builder => builder
+            .UseScopedHandler<DiscoveryScopesHandler>()
+            .SetOrder(int.MaxValue - 100_001));
     }
 
     /// <summary>Parses TokenServer:Issuer, failing with a readable message instead of a bare UriFormatException.</summary>

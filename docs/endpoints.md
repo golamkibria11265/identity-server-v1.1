@@ -62,7 +62,7 @@ Every path below is advertised by the discovery document, so client libraries on
 
 | Method and path | Discovery key | Auth | Used by | Use case |
 |---|---|---|---|---|
-| `GET /.well-known/openid-configuration` | - | anonymous | OIDC client libraries, APIs | Discover every other endpoint, supported scopes/grants and signing algorithms at start-up. |
+| `GET /.well-known/openid-configuration` | - | anonymous | OIDC client libraries, APIs | Discover every other endpoint, supported scopes/grants and signing algorithms at start-up. `scopes_supported` includes the API scopes defined here (for example `mcp:connect`), refreshed every 60 seconds; the administrators-only `identity.manage` is not advertised. |
 | `GET /.well-known/oauth-authorization-server` | - | anonymous | MCP clients (e.g. Claude) | RFC 8414 location of the same metadata document (identical content to `openid-configuration`). Clients that only look here would otherwise fall back to guessing `/authorize`, `/token`, `/register`. |
 | `GET /.well-known/jwks` | `jwks_uri` | anonymous | Resource APIs | Fetch the public signing keys so APIs verify JWT access tokens **offline** (cache them, no call per request). |
 | `GET/POST /connect/authorize` | `authorization_endpoint` | user session (login cookie) | Web apps, SPAs, mobile apps (via the system browser) | Start single sign-on. Sends the user to the login page if they have no session, then returns an authorization **code** to the app's registered redirect URI. `response_type=code` only; PKCE `S256` is mandatory. Supports `prompt=none|login` and `max_age`. |
