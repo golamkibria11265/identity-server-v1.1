@@ -23,7 +23,6 @@ public sealed class VerifyModel(
     IOpenIddictApplicationManager applications,
     IClientAccessPolicy clients,
     IUserPrincipalFactory principals,
-    IScopeQueryService scopes,
     UserManager<AspNetUser> userManager) : PageModel
 {
     public string? UserCode { get; private set; }
@@ -87,11 +86,9 @@ public sealed class VerifyModel(
                 OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
-        var granted = result.Principal!.GetScopes().ToList();
-        var resources = await scopes.ResolveResourcesAsync(granted, HttpContext.RequestAborted);
         // The device gets its own grant: it carries when and how the user authenticated, but not this browser's session id,
         // so signing out of the browser does not silently disconnect the TV / terminal.
-        var principal = await principals.CreateAsync(user, granted, resources, UserSession.From(User) with { SessionId = null });
+        var principal = await principals.CreateAsync(user, result.Principal!.GetScopes(), UserSession.From(User) with { SessionId = null });
         return SignIn(principal, new AuthenticationProperties { RedirectUri = "/connect/verify?done=true" },
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }

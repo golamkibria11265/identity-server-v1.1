@@ -77,6 +77,16 @@ public sealed class RolesController(IRoleService roles) : AdminApiController
 
     [HttpDelete("{name}")]
     public async Task<IActionResult> Delete(string name, CancellationToken ct) => Respond(await roles.DeleteAsync(name, ct));
+
+    /// <summary>The API scopes this role may receive in a user token.</summary>
+    [HttpGet("{name}/permissions")]
+    public async Task<IActionResult> GetPermissions(string name, [FromServices] IRolePermissionService permissions, CancellationToken ct) =>
+        Respond(await permissions.GetAsync(name, ct));
+
+    /// <summary>Replaces the whole set of scopes the role may receive. Send an empty list to switch all of them off.</summary>
+    [HttpPut("{name}/permissions")]
+    public async Task<IActionResult> SetPermissions(string name, [FromBody] SetRolePermissionsRequest request, [FromServices] IRolePermissionService permissions, CancellationToken ct) =>
+        Respond(await permissions.SetAsync(name, request, ct));
 }
 
 [Route("api/v1/audit-logs")]

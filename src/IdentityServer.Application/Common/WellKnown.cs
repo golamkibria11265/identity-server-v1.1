@@ -20,8 +20,22 @@ public static class AppScopes
     public const string IdentityManage = "identity.manage";
     public const string IdentityApiResource = "identity-api";
 
+    /// <summary>
+    /// Baseline for MCP applications: lets an MCP client (for example a Claude connector) sign in and connect. It grants no
+    /// tool access; tools are separate scopes that an administrator allows later.
+    /// </summary>
+    public const string McpConnect = "mcp:connect";
+
     /// <summary>Scopes owned by the server itself; cannot be edited or deleted through the management API.</summary>
-    public static readonly string[] Protected = [IdentityManage];
+    public static readonly string[] Protected = [IdentityManage, McpConnect];
+
+    /// <summary>
+    /// True for API scopes that a user only receives when one of the user's roles allows them (role permissions).
+    /// Standard OpenID Connect scopes and <see cref="McpConnect"/> are open to every signed-in user, and
+    /// <see cref="IdentityManage"/> follows its own rule (administrators only), so none of those are role-controlled.
+    /// </summary>
+    public static bool IsRoleControlled(string scope) =>
+        !Standard.Contains(scope, StringComparer.OrdinalIgnoreCase) && scope != IdentityManage && scope != McpConnect;
 
     /// <summary>OIDC scopes registered statically with the server (never stored in the scope table).</summary>
     public static readonly string[] Standard = ["openid", "profile", "email", "phone", "roles", "offline_access"];

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Security.Claims;
+using IdentityServer.Application.Abstractions;
 using IdentityServer.Application.Common;
 using IdentityServer.Infrastructure.Persistence.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -11,8 +12,12 @@ namespace IdentityServer.Web.OAuth;
 
 public interface IUserPrincipalFactory
 {
+    /// <param name="scopes">
+    /// The scopes requested. The token receives only those the user is entitled to (role permissions), and the audiences
+    /// (resources) are resolved from the scopes actually granted, never from the ones that were dropped.
+    /// </param>
     /// <param name="session">The interactive sign-in behind this token: becomes auth_time, sid and amr in the ID token (OIDC Core 2).</param>
-    Task<ClaimsPrincipal> CreateAsync(AspNetUser user, IEnumerable<string> scopes, IEnumerable<string> resources, UserSession? session = null);
+    Task<ClaimsPrincipal> CreateAsync(AspNetUser user, IEnumerable<string> scopes, UserSession? session = null);
 }
 
 public interface IClientPrincipalFactory
@@ -24,18 +29,23 @@ public interface IClientPrincipalFactory
 /// Single place that decides which claims a user token carries and where each claim may appear.
 /// Least-privilege: personal data goes into the identity token only when the matching scope was granted.
 /// </summary>
-internal sealed class UserPrincipalFactory(UserManager<AspNetUser> userManager) : IUserPrincipalFactory
+internal sealed class UserPrincipalFactory(
+    UserManager<AspNetUser> userManager,
+    IRolePermissionService rolePermissions,
+    IScopeQueryService scopeQueries) : IUserPrincipalFactory
 {
     public const string SecurityStampClaim = "security_stamp";
 
-    public async Task<ClaimsPrincipal> CreateAsync(AspNetUser user, IEnumerable<string> scopes, IEnumerable<string> resources, UserSession? session = null)
+    public async Task<ClaimsPrincipal> CreateAsync(AspNetUser user, IEnumerable<string> scopes, UserSession? session = null)
     {
         var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Claims.Name, Claims.Role);
         var roles = await userManager.GetRolesAsync(user);
 
-        // identity.manage is a management credential: only administrators may ever carry it, whatever the client asked for.
-        var isAdministrator = roles.Contains(AppRoles.SuperAdmin) || roles.Contains(AppRoles.Admin);
-        var grantedScopes = scopes.Where(s => isAdministrator || s != AppScopes.IdentityManage).ToList();
+        // Requested ∩ what the user's roles allow (the application's own allowed scopes were already enforced by OpenIddict).
+        // This runs on every code redemption AND every refresh, so a change to a role's permissions applies at the next refresh.
+        var roleAllowed = await rolePermissions.AllowedScopesAsync(roles.ToList());
+        var grantedScopes = ScopeEntitlements.EffectiveUserScopes(scopes, roles.ToList(), roleAllowed);
+        var resources = await scopeQueries.ResolveResourcesAsync(grantedScopes);
 
         identity.SetClaim(Claims.Subject, user.Id.ToString())
                 .SetClaim(AppClaims.SubjectKind, AppClaims.UserSubject)

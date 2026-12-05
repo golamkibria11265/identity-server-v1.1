@@ -1,0 +1,39 @@
+@page "/admin/roles/permissions/{name}"
+@model IdentityServer.Web.Pages.Admin.Roles.PermissionsModel
+@{ ViewData["Title"] = "Role permissions"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Permissions for <span class="mono">@Model.RoleName</span></h1>
+        <p>The API scopes a user in this role may receive in a token. A scope that is not ticked is off for this role.
+           Standard OpenID Connect scopes (openid, profile, email...) are not controlled here.</p>
+    </div>
+    <div class="actions"><a class="btn" href="/admin/roles">Back to roles</a></div>
+</div>
+@if (Model.Problems.Count > 0)
+{
+    <div class="alert err"><svg class="ico"><use href="#i-alert"/></svg><div><ul class="errors">@foreach (var p in Model.Problems) { <li>@p</li> }</ul></div></div>
+}
+
+@if (Model.IsUnrestricted)
+{
+    <div class="card"><p>The super administrator is not limited by role permissions.</p></div>
+}
+else
+{
+    <form method="post" asp-page-handler="Save" asp-route-name="@Model.RoleName" class="card">
+        @if (Model.AvailableScopes.Count == 0)
+        {
+            <p class="hint">No API scopes exist yet. Create them under Scopes first.</p>
+        }
+        @foreach (var scope in Model.AvailableScopes)
+        {
+            <label>
+                <input type="checkbox" name="scopesSelected" value="@scope.Name" checked="@Model.Granted.Contains(scope.Name)" />
+                <span class="mono">@scope.Name</span>
+                @if (!string.IsNullOrWhiteSpace(scope.Description)) { <span class="hint"> - @scope.Description</span> }
+            </label>
+        }
+        <div class="form-actions"><button class="btn primary" type="submit">Save permissions</button> <a class="btn" href="/admin/roles">Cancel</a></div>
+    </form>
+}

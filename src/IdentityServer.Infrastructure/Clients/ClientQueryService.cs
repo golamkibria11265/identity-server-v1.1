@@ -55,6 +55,10 @@ internal sealed class ClientQueryService(IOpenIddictApplicationManager manager) 
             ? uri.GetString()
             : null;
 
+        var applicationType = properties.TryGetValue(ClientProperties.ApplicationType, out var type) && type.ValueKind == System.Text.Json.JsonValueKind.String
+            ? type.GetString()
+            : null;
+
         return new ClientDto(
             clientId,
             await manager.GetDisplayNameAsync(application, ct) ?? clientId,
@@ -67,6 +71,7 @@ internal sealed class ClientQueryService(IOpenIddictApplicationManager manager) 
                 .Select(p => p[Permissions.Prefixes.GrantType.Length..]).OrderBy(p => p).ToArray(),
             permissions.Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
                 .Select(p => p[Permissions.Prefixes.Scope.Length..]).OrderBy(p => p).ToArray(),
-            backchannel);
+            backchannel,
+            applicationType);
     }
 }

@@ -17,10 +17,12 @@ internal static class ClientRules
         IReadOnlyCollection<string> redirectUris,
         IReadOnlyCollection<string> postLogoutRedirectUris,
         IReadOnlyCollection<string> scopes,
-        IReadOnlySet<string> knownScopes)
+        IReadOnlySet<string> knownScopes,
+        string? applicationType = null)
     {
         var problems = new List<string>();
         var isPublic = clientType == ClientKind.Public;
+        problems.AddRange(ApplicationTypeProblems(applicationType, clientType, grantTypes));
 
         if (clientType is not (ClientKind.Confidential or ClientKind.Public))
         {
@@ -67,6 +69,65 @@ internal static class ClientRules
 
         return problems.Count == 0 ? null : ResultErrors.Validation("The client definition is invalid.", problems);
     }
+
+    /// <summary>
+    /// An application type may only be combined with the client type and grants that are safe for that kind of application:
+    /// apps that cannot keep a secret (spa, mobile) are public clients; web apps and services are confidential; every
+    /// user-facing type uses authorization code (+PKCE); a service has no user, so it never uses interactive grants.
+    /// </summary>
+    public static IEnumerable<string> ApplicationTypeProblems(string? applicationType, string clientType, IReadOnlyCollection<string> grantTypes)
+    {
+        if (applicationType is null)
+        {
+            yield break;
+        }
+        if (!ApplicationType.All.Contains(applicationType))
+        {
+            yield return $"ApplicationType must be one of: {string.Join(", ", ApplicationType.All)}.";
+            yield break;
+        }
+
+        var usesCode = grantTypes.Contains(AppGrantTypes.AuthorizationCode);
+        switch (applicationType)
+        {
+            case ApplicationType.Web or ApplicationType.Service when clientType != ClientKind.Confidential:
+                yield return $"A '{applicationType}' application must be a confidential client.";
+                break;
+            case ApplicationType.Spa or ApplicationType.Mobile when clientType != ClientKind.Public:
+                yield return $"A '{applicationType}' application cannot keep a secret, so it must be a public client (PKCE).";
+                break;
+        }
+        if (applicationType is ApplicationType.Web or ApplicationType.Spa or ApplicationType.Mobile or ApplicationType.Mcp && !usesCode)
+        {
+            yield return $"A '{applicationType}' application requires the authorization_code grant.";
+        }
+        if (applicationType == ApplicationType.Service
+            && grantTypes.Any(g => g is AppGrantTypes.AuthorizationCode or AppGrantTypes.DeviceCode or AppGrantTypes.RefreshToken))
+        {
+            yield return "A 'service' application has no user: it may only use the client_credentials grant.";
+        }
+        if (applicationType == ApplicationType.Device && !grantTypes.Contains(AppGrantTypes.DeviceCode))
+        {
+            yield return "A 'device' application requires the device_code grant.";
+        }
+    }
+
+    /// <summary>Stores or clears the application type in the application's properties.</summary>
+    public static void ApplyApplicationType(OpenIddictApplicationDescriptor descriptor, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            descriptor.Properties.Remove(ClientProperties.ApplicationType);
+        }
+        else
+        {
+            descriptor.Properties[ClientProperties.ApplicationType] = System.Text.Json.JsonSerializer.SerializeToElement(value);
+        }
+    }
+
+    /// <summary>Normalizes user input: trimmed, lower-case, empty = no type.</summary>
+    public static string? CleanApplicationType(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();
 
     /// <summary>A back-channel logout URI is called server-to-server: https only (http on loopback), no custom schemes.</summary>
     public static string? BackchannelUriProblem(string? value)

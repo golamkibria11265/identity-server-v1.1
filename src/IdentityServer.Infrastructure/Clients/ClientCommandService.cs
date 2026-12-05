@@ -26,9 +26,12 @@ internal sealed class ClientCommandService(
         var grants = ClientRules.Clean(request.GrantTypes);
         var redirects = ClientRules.Clean(request.RedirectUris);
         var postLogout = ClientRules.Clean(request.PostLogoutRedirectUris);
-        var scopeNames = ClientRules.Clean(request.Scopes);
+        var applicationType = ClientRules.CleanApplicationType(request.ApplicationType);
+        // A typed application starts with its baseline (an MCP app: openid + mcp:connect) so it can connect right away;
+        // anything beyond that is allowed later by an administrator.
+        var scopeNames = ClientRules.Clean(request.Scopes.Concat(ApplicationType.BaselineScopes(applicationType)));
 
-        var rules = ClientRules.Validate(clientType, grants, redirects, postLogout, scopeNames, await KnownScopesAsync(ct));
+        var rules = ClientRules.Validate(clientType, grants, redirects, postLogout, scopeNames, await KnownScopesAsync(ct), applicationType);
         if (rules is not null)
         {
             return rules;
@@ -53,6 +56,7 @@ internal sealed class ClientCommandService(
         descriptor.PostLogoutRedirectUris.UnionWith(ClientRules.ToUris(postLogout));
         ClientRules.ApplyPermissions(descriptor, grants, scopeNames, request.AllowIntrospection);
         ClientRules.ApplyBackchannelLogoutUri(descriptor, request.BackchannelLogoutUri);
+        ClientRules.ApplyApplicationType(descriptor, applicationType);
 
         string? generatedSecret = null;
         if (clientType == ClientKind.Confidential)
@@ -87,7 +91,11 @@ internal sealed class ClientCommandService(
         var postLogout = ClientRules.Clean(request.PostLogoutRedirectUris);
         var scopeNames = ClientRules.Clean(request.Scopes);
 
-        var rules = ClientRules.Validate(descriptor.ClientType ?? ClientKind.Confidential, grants, redirects, postLogout, scopeNames, await KnownScopesAsync(ct));
+        // Omitted keeps the current type; the grants being saved are validated against whichever type applies.
+        var applicationType = ClientRules.CleanApplicationType(request.ApplicationType)
+            ?? (descriptor.Properties.TryGetValue(ClientProperties.ApplicationType, out var storedType)
+                && storedType.ValueKind == JsonValueKind.String ? storedType.GetString() : null);
+        var rules = ClientRules.Validate(descriptor.ClientType ?? ClientKind.Confidential, grants, redirects, postLogout, scopeNames, await KnownScopesAsync(ct), applicationType);
         if (rules is not null)
         {
             return rules;
@@ -105,6 +113,7 @@ internal sealed class ClientCommandService(
         descriptor.PostLogoutRedirectUris.UnionWith(ClientRules.ToUris(postLogout));
         ClientRules.ApplyPermissions(descriptor, grants, scopeNames, request.AllowIntrospection);
         ClientRules.ApplyBackchannelLogoutUri(descriptor, request.BackchannelLogoutUri);
+        ClientRules.ApplyApplicationType(descriptor, applicationType);
 
         await manager.UpdateAsync(application, descriptor, ct);
 

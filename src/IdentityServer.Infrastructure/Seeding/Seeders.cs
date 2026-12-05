@@ -36,6 +36,7 @@ internal sealed class ScopeSeeder(
     public async Task SeedAsync(CancellationToken ct)
     {
         await EnsureAsync(AppScopes.IdentityManage, "Manage the identity server", [AppScopes.IdentityApiResource], ct);
+        await EnsureAsync(AppScopes.McpConnect, "Connect an MCP client (no tool access)", [], ct);
         foreach (var scope in options.Value.Scopes.Where(s => !string.IsNullOrWhiteSpace(s.Name)))
         {
             await EnsureAsync(scope.Name.Trim(), scope.DisplayName, scope.Resources, ct);

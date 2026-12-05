@@ -13,6 +13,41 @@ public static class ClientProperties
 {
     /// <summary>OIDC Back-Channel Logout 1.0 "backchannel_logout_uri": where the server POSTs a logout token on sign-out.</summary>
     public const string BackchannelLogoutUri = "backchannel_logout_uri";
+
+    /// <summary>What kind of application this is (see <see cref="ApplicationType"/>); absent on clients created before it existed.</summary>
+    public const string ApplicationType = "application_type";
+}
+
+/// <summary>
+/// The kind of application a client represents. It does not change the OAuth protocol; it constrains the combination of
+/// client type and grant types to what is safe for that kind of application (RFC 9700, RFC 8252, OAuth 2.1).
+/// </summary>
+public static class ApplicationType
+{
+    /// <summary>Server-rendered web application: confidential client, authorization code + PKCE.</summary>
+    public const string Web = "web";
+    /// <summary>Browser single-page application: public client, authorization code + PKCE.</summary>
+    public const string Spa = "spa";
+    /// <summary>Native mobile/desktop app (RFC 8252): public client, authorization code + PKCE.</summary>
+    public const string Mobile = "mobile";
+    /// <summary>MCP server or connector: acts for a signed-in user through authorization code + PKCE.</summary>
+    public const string Mcp = "mcp";
+    /// <summary>AI or automation agent: acts for a user (authorization code) and/or on its own (client credentials).</summary>
+    public const string Agent = "agent";
+    /// <summary>Backend service with no user: confidential client, client credentials only.</summary>
+    public const string Service = "service";
+    /// <summary>Input-constrained device (RFC 8628): device authorization grant.</summary>
+    public const string Device = "device";
+
+    public static readonly string[] All = [Web, Spa, Mobile, Mcp, Agent, Service, Device];
+
+    /// <summary>
+    /// Scopes every application of this type is created with: just enough to connect, never any tool or data access.
+    /// An MCP application gets <c>openid</c> and <c>mcp:connect</c> so a connector can sign in and list tools; the tool scopes
+    /// are allowed later by an administrator.
+    /// </summary>
+    public static IReadOnlyList<string> BaselineScopes(string? applicationType) =>
+        applicationType == Mcp ? ["openid", Common.AppScopes.McpConnect] : [];
 }
 
 public sealed record ClientDto(
@@ -25,7 +60,8 @@ public sealed record ClientDto(
     IReadOnlyList<string> PostLogoutRedirectUris,
     IReadOnlyList<string> GrantTypes,
     IReadOnlyList<string> Scopes,
-    string? BackchannelLogoutUri = null);
+    string? BackchannelLogoutUri = null,
+    string? ApplicationType = null);
 
 public sealed class RegisterClientRequest
 {
@@ -52,6 +88,9 @@ public sealed class RegisterClientRequest
 
     /// <summary>Optional OIDC back-channel logout endpoint of the application (https; http only on localhost).</summary>
     public string? BackchannelLogoutUri { get; set; }
+
+    /// <summary>Optional kind of application (web, spa, mobile, mcp, agent, service, device). Omitted = untyped.</summary>
+    public string? ApplicationType { get; set; }
 }
 
 public sealed class UpdateClientRequest
@@ -64,6 +103,9 @@ public sealed class UpdateClientRequest
     public List<string> Scopes { get; set; } = [];
     public bool AllowIntrospection { get; set; }
     public string? BackchannelLogoutUri { get; set; }
+
+    /// <summary>Omitted = keep the current application type; a value changes it.</summary>
+    public string? ApplicationType { get; set; }
 }
 
 /// <summary>The plain-text secret is returned exactly once and is never retrievable again.</summary>

@@ -111,7 +111,7 @@ which keeps the user's password on the identity server's login page only (email 
 | `/admin/scopes`, `/admin/scopes/edit/{name?}` *(super admin only)* | Define permissions and their **audiences** (`aud`) so each API can check tokens are meant for it. |
 | `/admin/users` | Search users. Activate/deactivate (revokes sessions), unlock, delete. Admins see ordinary users only. The super administrator row is protected. |
 | `/admin/users/edit/{id?}` | Create/edit a user, assign roles, reset a password (revokes sessions). Only the super administrator can grant `admin`. `superadmin` is never offered. |
-| `/admin/roles` *(super admin only)* | Create/delete roles (built-ins `superadmin`, `admin`, `user` are protected). |
+| `/admin/roles` *(super admin only)* | Create/delete roles (built-ins `superadmin`, `admin`, `user` are protected). `Permissions` opens `/admin/roles/permissions/{name}`: tick the API scopes the role may receive. |
 | `/admin/audit` *(super admin only)* | Search who did what, from where, when: logins, failures, every admin change. |
 
 ## 6. Management REST API (`/api/v1`, JSON, RFC 9457 errors)
@@ -142,7 +142,7 @@ Why the scope is always required: every user access token carries the user's rol
 |---|---|
 | `GET /api/v1/clients`, `GET /api/v1/clients/{clientId}` | Inventory of registered applications. Never returns secrets. |
 | `POST /api/v1/clients` | Register an application programmatically. Response contains the generated secret **once**. |
-| `PUT /api/v1/clients/{clientId}` | Change redirect URIs, grants, scopes, and the optional `backchannelLogoutUri` (https). |
+| `PUT /api/v1/clients/{clientId}` | Change redirect URIs, grants, scopes, the optional `backchannelLogoutUri` (https) and `applicationType` (`web`, `spa`, `mobile`, `mcp`, `agent`, `service`, `device`; omitted on update keeps the current type). Registering an `mcp` application adds the baseline scopes `openid` and `mcp:connect` automatically. |
 | `POST /api/v1/clients/{clientId}/secret` | Rotate the secret (old one stops immediately). |
 | `PUT /api/v1/clients/{clientId}/status` | Kill switch: disable/enable an application. |
 | `DELETE /api/v1/clients/{clientId}` | Remove an application and its tokens. |
@@ -153,6 +153,7 @@ Why the scope is always required: every user access token carries the user's rol
 |---|---|
 | `GET/POST /api/v1/scopes`, `GET/PUT/DELETE /api/v1/scopes/{name}` | Manage permissions and audiences. `identity.manage` is protected. |
 | `GET/POST /api/v1/roles`, `GET/DELETE /api/v1/roles/{name}` | Manage roles. |
+| `GET/PUT /api/v1/roles/{name}/permissions` | The API scopes a role may receive in a user token. `PUT` replaces the whole set (`{"scopes":[...]}`, empty list = all off); standard OpenID scopes, `mcp:connect` and `identity.manage` cannot be listed (they are not role-controlled), the `superadmin` role cannot be limited. Audited as `role.permissions.update`. Applied whenever a user token is issued or refreshed: a user gets an API scope only if one of their roles allows it. |
 | `GET /api/v1/audit-logs?action&actor&success&page` | Pull the audit trail into a SIEM or for compliance review. |
 
 ### Self-service and recovery

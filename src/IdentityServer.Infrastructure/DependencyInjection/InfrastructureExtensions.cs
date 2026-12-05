@@ -45,6 +45,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IPasswordService, PasswordService>();
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IRoleService, RoleService>();
+        services.AddScoped<IRolePermissionService, RolePermissionService>();
 
         // clients & scopes (one implementation class may serve several narrow interfaces)
         services.AddScoped<ClientQueryService>();

@@ -72,6 +72,11 @@ dotnet run --launch-profile http
 Development reads `appsettings.Json` + `appsettings.Development.json` (git-ignored, create it locally - see below), uses ephemeral
 signing keys (tokens do not survive a restart) and Swagger. Open `http://localhost:5000/admin`.
 
+**MCP servers, agents and connectors (for example Claude):** register them with `applicationType: mcp` (or `agent`). An `mcp`
+application starts with only the baseline scopes `openid` + `mcp:connect`; tool access is allowed afterwards per application
+(Applications -> Edit) and per role (Roles -> Permissions), and a user receives a scope only when **both** allow it. See
+[docs/mcp-onboarding.md](docs/mcp-onboarding.md) for the full flow, what the MCP server must validate, and troubleshooting.
+
 ### Roles and permissions
 
 | | **superadmin** | **admin** | **user** |

@@ -26,14 +26,18 @@
                 <td><span class="mono">@r.Name</span> @if (AppRoles.All.Contains(r.Name)) { <span class="badge brand">built-in</span> }</td>
                 <td>@r.UserCount</td>
                 <td>
-                    @if (!AppRoles.All.Contains(r.Name))
-                    {
-                        <div class="row-actions">
+                    <div class="row-actions">
+                        @if (r.Name != AppRoles.SuperAdmin)
+                        {
+                            <a class="btn sm" href="/admin/roles/permissions/@Uri.EscapeDataString(r.Name)">Permissions</a>
+                        }
+                        @if (!AppRoles.All.Contains(r.Name))
+                        {
                             <form method="post" asp-page-handler="Delete" data-confirm="Delete this role?">
                                 <input type="hidden" name="name" value="@r.Name" /><button class="btn sm danger">Delete</button>
                             </form>
-                        </div>
-                    }
+                        }
+                    </div>
                 </td>
             </tr>
         }

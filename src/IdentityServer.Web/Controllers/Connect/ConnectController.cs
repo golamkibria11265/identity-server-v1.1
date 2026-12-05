@@ -26,7 +26,6 @@ public sealed class ConnectController(
     IEnumerable<ITokenGrantHandler> grantHandlers,
     IClientAccessPolicy clientPolicy,
     IUserPrincipalFactory principals,
-    IScopeQueryService scopes,
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     IBackchannelLogout backchannelLogout,
@@ -97,9 +96,7 @@ public sealed class ConnectController(
             return OAuthResults.Forbid(Errors.AccessDenied, "The user is no longer allowed to sign in.");
         }
 
-        var granted = request.GetScopes().ToList();
-        var resources = await scopes.ResolveResourcesAsync(granted, ct);
-        var principal = await principals.CreateAsync(user, granted, resources, session);
+        var principal = await principals.CreateAsync(user, request.GetScopes(), session);
 
         // Remember that this browser session (sid) signed in to this application, so signing out can notify it (back-channel
         // logout) and revoke exactly this session's tokens. Codes and refresh tokens are linked to this authorization.

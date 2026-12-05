@@ -103,7 +103,8 @@ internal sealed class CodeAndRefreshGrantHandler(
         }
 
         // auth_time, sid and amr describe the original sign-in, not this redemption: carry them over.
-        var principal = await principals.CreateAsync(user, original.GetScopes(), original.GetResources(), UserSession.From(original));
+        // Scopes are re-evaluated here: a role permission removed since the last token is dropped from the new one.
+        var principal = await principals.CreateAsync(user, original.GetScopes(), UserSession.From(original));
         return OAuthResults.SignIn(principal);
     }
 }

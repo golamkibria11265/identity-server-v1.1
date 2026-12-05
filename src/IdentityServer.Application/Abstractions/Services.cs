@@ -50,6 +50,18 @@ public interface IRoleService
     Task<Result> DeleteAsync(string name, CancellationToken ct = default);
 }
 
+/// <summary>Which API scopes each role may receive (role-based access control at the authorization server).</summary>
+public interface IRolePermissionService
+{
+    Task<Result<RolePermissionsDto>> GetAsync(string role, CancellationToken ct = default);
+
+    /// <summary>Replaces the role's scope set. Audited with the scopes added and removed.</summary>
+    Task<Result<RolePermissionsDto>> SetAsync(string role, SetRolePermissionsRequest request, CancellationToken ct = default);
+
+    /// <summary>The API scopes allowed by at least one of the given roles (used when a user token is issued or refreshed).</summary>
+    Task<IReadOnlySet<string>> AllowedScopesAsync(IReadOnlyCollection<string> roles, CancellationToken ct = default);
+}
+
 // ---- Clients (applications that use this identity server) ----
 
 public interface IClientQueryService

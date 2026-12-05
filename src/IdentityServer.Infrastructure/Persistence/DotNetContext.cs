@@ -15,6 +15,7 @@ public class DotNetContext : IdentityDbContext<AspNetUser, AspNetRole, long, Ide
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,6 +34,16 @@ public class DotNetContext : IdentityDbContext<AspNetUser, AspNetRole, long, Ide
         modelBuilder.Entity<AspNetRole>(b =>
         {
             b.HasMany(e => e.UserRoles).WithOne(e => e.Role).HasForeignKey(ur => ur.RoleId).IsRequired();
+        });
+
+        modelBuilder.Entity<RolePermission>(b =>
+        {
+            b.ToTable("RolePermissions");
+            b.HasKey(e => new { e.RoleId, e.Scope });
+            // Scope names are case-sensitive in OAuth: "Read" and "read" are different scopes, so compare them bytewise.
+            b.Property(e => e.Scope).HasMaxLength(200).IsRequired().UseCollation("Latin1_General_100_BIN2");
+            b.HasOne(e => e.Role).WithMany().HasForeignKey(e => e.RoleId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(e => e.Scope); // "which roles carry this scope?"
         });
 
         modelBuilder.Entity<AuditLog>(b =>
