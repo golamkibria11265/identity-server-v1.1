@@ -1,0 +1,42 @@
+@page
+@model EnrollAuthenticatorModel
+@{
+    ViewData["Title"] = "Set up two-step sign-in";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+@if (Model.RecoveryCodes is not null)
+{
+    <div class="status-icon ok"><svg class="ico"><use href="#i-check"/></svg></div>
+    <h1>Two-step sign-in is on</h1>
+    <p class="lead">Save these recovery codes somewhere safe, such as a password manager. Each one signs you in once if you lose your phone. They are shown only now.</p>
+    <ul class="recovery-codes">
+        @foreach (var code in Model.RecoveryCodes)
+        {
+            <li><code class="recovery-code">@code</code></li>
+        }
+    </ul>
+    <a class="btn primary block" href="@Model.ContinueUrl">I saved them, continue</a>
+}
+else
+{
+    <h1>Set up two-step sign-in</h1>
+    <p class="lead">Your account needs a code from an authenticator app (for example Microsoft Authenticator or Google Authenticator) every time you sign in.</p>
+    <ol class="steps">
+        <li>In the app, add an account and choose to enter a setup key.</li>
+        <li>Enter this key (spaces do not matter), time-based:<br /><code id="authenticator-key" data-key="@Model.RawKey">@Model.SharedKey</code></li>
+        <li>On a phone, you can open <a href="@Model.AuthenticatorUri">this setup link</a> instead.</li>
+        <li>Type the 6-digit code the app shows.</li>
+    </ol>
+    @if (Model.Error is not null)
+    {
+        <div class="errors" role="alert">@Model.Error</div>
+    }
+    <form method="post" asp-route-returnUrl="@Model.ReturnUrl">
+        <label for="Code">Code from the app</label>
+        <input id="Code" name="Code" type="text" autocomplete="one-time-code" inputmode="numeric" required autofocus />
+        <div class="form-actions"><button class="btn primary block" type="submit">Turn on two-step sign-in</button></div>
+    </form>
+}
+</div>

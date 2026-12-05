@@ -1,0 +1,53 @@
+@page "/admin"
+@model IndexModel
+@{ ViewData["Title"] = "Dashboard"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Dashboard</h1>
+        <p>Overview of identities, applications and recent security activity.</p>
+    </div>
+</div>
+
+<div class="grid">
+    <a class="card stat" href="/admin/users"><span class="tile"><svg class="ico"><use href="#i-users"/></svg></span><span><div class="n">@Model.UserCount</div><div class="l">Users</div></span></a>
+    @if (Model.IsSuperAdmin)
+    {
+        <a class="card stat" href="/admin/clients"><span class="tile"><svg class="ico"><use href="#i-apps"/></svg></span><span><div class="n">@Model.ClientCount</div><div class="l">Applications</div></span></a>
+        <a class="card stat" href="/admin/roles"><span class="tile ok"><svg class="ico"><use href="#i-lock"/></svg></span><span><div class="n">@Model.RoleCount</div><div class="l">Roles</div></span></a>
+        <a class="card stat" href="/admin/scopes"><span class="tile warn"><svg class="ico"><use href="#i-key"/></svg></span><span><div class="n">@Model.ScopeCount</div><div class="l">Scopes</div></span></a>
+        <a class="card stat" href="/admin/audit?success=false"><span class="tile err"><svg class="ico"><use href="#i-alert"/></svg></span><span><div class="n">@Model.FailedLoginsLast50</div><div class="l">Failed events (last 50)</div></span></a>
+    }
+</div>
+
+@if (!Model.IsSuperAdmin)
+{
+    <div class="alert warn"><svg class="ico"><use href="#i-alert"/></svg><div>You are signed in as an administrator: you can manage ordinary users. Applications, scopes, roles, administrator accounts and the audit log are managed by the super administrator.</div></div>
+}
+else
+{
+    <div class="card flush">
+        <div class="table-wrap">
+            <table>
+                <caption class="card-title">Recent activity</caption>
+                <thead><tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Target</th><th>Result</th></tr></thead>
+                <tbody>
+                @foreach (var e in Model.Recent)
+                {
+                    <tr>
+                        <td class="mono">@e.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td><span class="chip">@e.Action</span></td>
+                        <td class="mono">@e.ActorId</td>
+                        <td class="mono">@e.Target</td>
+                        <td><span class="badge dot @(e.Success ? "ok" : "off")">@(e.Success ? "Success" : "Failed")</span></td>
+                    </tr>
+                }
+                @if (Model.Recent.Count == 0)
+                {
+                    <tr><td colspan="5" class="empty">No activity yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

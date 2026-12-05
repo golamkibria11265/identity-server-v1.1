@@ -1,0 +1,139 @@
+using IdentityServer.Application.Common;
+using IdentityServer.Application.Contracts;
+
+namespace IdentityServer.Application.Abstractions;
+
+// ---- Users (split by reason-to-change: reading, lifecycle, credentials, roles, self-service) ----
+
+public interface IUserQueryService
+{
+    Task<Result<UserDto>> GetByIdAsync(long id, CancellationToken ct = default);
+    Task<Result<UserDto>> GetByMobileAsync(string mobile, CancellationToken ct = default);
+    Task<PagedResult<UserDto>> ListAsync(PageRequest request, CancellationToken ct = default);
+}
+
+public interface IUserCommandService
+{
+    Task<Result<UserDto>> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+    Task<Result<UserDto>> UpdateAsync(long id, UpdateUserRequest request, CancellationToken ct = default);
+    Task<Result> SetActiveAsync(long id, bool isActive, CancellationToken ct = default);
+    Task<Result> UnlockAsync(long id, CancellationToken ct = default);
+    Task<Result> DeleteAsync(long id, CancellationToken ct = default);
+
+    /// <summary>Lost phone: disables the authenticator, invalidates its key and recovery codes, revokes sessions. The user enrols again at next sign-in.</summary>
+    Task<Result> ResetMfaAsync(long id, CancellationToken ct = default);
+}
+
+public interface IUserRoleService
+{
+    Task<Result<UserDto>> SetRolesAsync(long id, IReadOnlyCollection<string> roles, CancellationToken ct = default);
+}
+
+public interface IPasswordService
+{
+    Task<Result> ChangeAsync(long userId, ChangePasswordRequest request, CancellationToken ct = default);
+    Task<Result> AdminResetAsync(long userId, ResetPasswordRequest request, CancellationToken ct = default);
+    /// <summary>Always completes without revealing whether the identifier exists (anti-enumeration).</summary>
+    Task RequestResetAsync(ForgotPasswordRequest request, CancellationToken ct = default);
+    Task<Result> CompleteResetAsync(CompletePasswordResetRequest request, CancellationToken ct = default);
+}
+
+public interface IProfileService
+{
+    Task<Result<UserDto>> UpdateAsync(long userId, UpdateProfileRequest request, CancellationToken ct = default);
+}
+
+public interface IRoleService
+{
+    Task<IReadOnlyList<RoleDto>> ListAsync(CancellationToken ct = default);
+    Task<Result<RoleDto>> CreateAsync(CreateRoleRequest request, CancellationToken ct = default);
+    Task<Result> DeleteAsync(string name, CancellationToken ct = default);
+}
+
+// ---- Clients (applications that use this identity server) ----
+
+public interface IClientQueryService
+{
+    Task<PagedResult<ClientDto>> ListAsync(PageRequest request, CancellationToken ct = default);
+    Task<Result<ClientDto>> GetAsync(string clientId, CancellationToken ct = default);
+}
+
+public interface IClientCommandService
+{
+    Task<Result<ClientSecretResult>> RegisterAsync(RegisterClientRequest request, CancellationToken ct = default);
+    Task<Result<ClientDto>> UpdateAsync(string clientId, UpdateClientRequest request, CancellationToken ct = default);
+    Task<Result<ClientSecretResult>> RotateSecretAsync(string clientId, CancellationToken ct = default);
+    Task<Result> SetEnabledAsync(string clientId, bool enabled, CancellationToken ct = default);
+    Task<Result> DeleteAsync(string clientId, CancellationToken ct = default);
+}
+
+/// <summary>Cheap runtime check used by the OAuth endpoints; kept separate from admin CRUD (ISP).</summary>
+public interface IClientAccessPolicy
+{
+    Task<bool> IsEnabledAsync(string clientId, CancellationToken ct = default);
+}
+
+// ---- Scopes / audiences ----
+
+public interface IScopeQueryService
+{
+    Task<IReadOnlyList<ScopeDto>> ListAsync(CancellationToken ct = default);
+    Task<Result<ScopeDto>> GetAsync(string name, CancellationToken ct = default);
+    Task<IReadOnlyList<string>> ResolveResourcesAsync(IEnumerable<string> scopes, CancellationToken ct = default);
+}
+
+public interface IScopeCommandService
+{
+    Task<Result<ScopeDto>> CreateAsync(SaveScopeRequest request, CancellationToken ct = default);
+    Task<Result<ScopeDto>> UpdateAsync(string name, SaveScopeRequest request, CancellationToken ct = default);
+    Task<Result> DeleteAsync(string name, CancellationToken ct = default);
+}
+
+// ---- Auditing ----
+
+/// <summary>RFC 7591 dynamic client registration. Failures carry the RFC error code in <see cref="Error.Code"/>.</summary>
+public interface IDynamicClientRegistration
+{
+    Task<Result<DynamicClientRegistration>> RegisterAsync(DynamicClientRegistrationRequest request, CancellationToken ct = default);
+}
+
+public interface IAuditWriter
+{
+    /// <summary>Records who did what. Actor, IP and correlation id are taken from the ambient request context.</summary>
+    Task WriteAsync(string action, bool success, string? target = null, string? details = null, string? actorOverride = null, CancellationToken ct = default);
+}
+
+public interface IAuditReader
+{
+    Task<PagedResult<AuditLogDto>> QueryAsync(AuditQuery query, CancellationToken ct = default);
+}
+
+// ---- Cross-cutting ports (implemented in Infrastructure/Web, depended on via abstraction: DIP) ----
+
+public interface IRequestContext
+{
+    string? IpAddress { get; }
+    string? CorrelationId { get; }
+    string? ActorId { get; }
+}
+
+public interface ISessionRevoker
+{
+    Task RevokeUserSessionsAsync(long userId, CancellationToken ct = default);
+    Task RevokeClientSessionsAsync(string clientId, CancellationToken ct = default);
+
+    /// <summary>Revokes only the tokens the client obtained for itself (client_credentials), not its users' sessions.</summary>
+    Task RevokeServiceTokensAsync(string clientId, CancellationToken ct = default);
+}
+
+public interface IUserNotifier
+{
+    /// <summary>Deliver a password-reset token out-of-band (SMS gateway / email). Never log the token.</summary>
+    Task SendPasswordResetAsync(UserDto user, string token, CancellationToken ct = default);
+}
+
+public interface IDataSeeder
+{
+    int Order { get; }
+    Task SeedAsync(CancellationToken ct);
+}

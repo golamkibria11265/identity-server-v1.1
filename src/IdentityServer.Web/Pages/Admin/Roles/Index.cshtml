@@ -1,0 +1,43 @@
+@page "/admin/roles"
+@model IdentityServer.Web.Pages.Admin.Roles.IndexModel
+@{ ViewData["Title"] = "Roles"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Roles</h1>
+        <p>Roles group permissions that can be assigned to users. Built-in roles cannot be removed.</p>
+    </div>
+</div>
+
+<form method="post" asp-page-handler="Create" class="toolbar card">
+    <input type="text" name="NewRole" placeholder="new-role-name" />
+    <button class="btn primary" type="submit"><svg class="ico"><use href="#i-plus"/></svg>Add role</button>
+    <span class="hint">lowercase letters, digits, _ . - (2-50 chars)</span>
+</form>
+
+<div class="card flush">
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Role</th><th>Users</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var r in Model.Roles)
+        {
+            <tr>
+                <td><span class="mono">@r.Name</span> @if (AppRoles.All.Contains(r.Name)) { <span class="badge brand">built-in</span> }</td>
+                <td>@r.UserCount</td>
+                <td>
+                    @if (!AppRoles.All.Contains(r.Name))
+                    {
+                        <div class="row-actions">
+                            <form method="post" asp-page-handler="Delete" data-confirm="Delete this role?">
+                                <input type="hidden" name="name" value="@r.Name" /><button class="btn sm danger">Delete</button>
+                            </form>
+                        </div>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+</div>

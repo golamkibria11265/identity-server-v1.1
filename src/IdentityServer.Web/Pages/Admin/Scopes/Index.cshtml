@@ -1,0 +1,41 @@
+@page "/admin/scopes"
+@model IdentityServer.Web.Pages.Admin.Scopes.IndexModel
+@{ ViewData["Title"] = "Scopes"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Scopes &amp; audiences</h1>
+        <p>A scope is a permission an application may request. Its <em>resources</em> become the <code>aud</code> claim, so each API can verify a token was meant for it.</p>
+    </div>
+    <div class="actions"><a class="btn primary" href="/admin/scopes/edit"><svg class="ico"><use href="#i-plus"/></svg>New scope</a></div>
+</div>
+
+<div class="card flush">
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Scope</th><th>Display name</th><th>Resources (audience)</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model.Scopes)
+        {
+            <tr>
+                <td><span class="mono">@s.Name</span> @if (s.IsProtected) { <span class="badge">system</span> }</td>
+                <td>@s.DisplayName</td>
+                <td><div class="chips">@foreach (var r in s.Resources) { <span class="chip">@r</span> }</div></td>
+                <td>
+                    @if (!s.IsProtected)
+                    {
+                        <div class="row-actions">
+                            <a class="btn sm" href="/admin/scopes/edit/@Uri.EscapeDataString(s.Name)">Edit</a>
+                            <form method="post" asp-page-handler="Delete" data-confirm="Delete this scope?">
+                                <input type="hidden" name="name" value="@s.Name" /><button class="btn sm danger">Delete</button>
+                            </form>
+                        </div>
+                    }
+                </td>
+            </tr>
+        }
+        @if (Model.Scopes.Count == 0) { <tr><td colspan="4" class="empty">No custom scopes.</td></tr> }
+        </tbody>
+    </table>
+    </div>
+</div>

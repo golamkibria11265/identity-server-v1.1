@@ -1,0 +1,20 @@
+@page
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+    <h1>Welcome back</h1>
+    <p class="lead">Sign in to the administration console.</p>
+    <form method="post">
+        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+        <div asp-validation-summary="ModelOnly" class="errors"></div>
+        <label asp-for="Input.Identifier">Email or mobile number</label>
+        <input asp-for="Input.Identifier" type="text" autocomplete="username" autofocus />
+        <label asp-for="Input.Password">Password</label>
+        <input asp-for="Input.Password" type="password" autocomplete="current-password" />
+        <div class="form-actions"><button class="btn primary block" type="submit">Sign in</button></div>
+    </form>
+</div>

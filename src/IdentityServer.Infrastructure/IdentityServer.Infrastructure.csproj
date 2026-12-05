@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Infrastructure layer: implements the Application interfaces using ASP.NET Core Identity, EF Core (SQL Server)
+    and OpenIddict managers. Implementations are internal; the host only sees them through AddInfrastructure().
+  -->
+  <PropertyGroup>
+    <RootNamespace>IdentityServer.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="5.8.0" />
+    <!--
+      Security pins: DataProtection 8.0.11 pulls System.Security.Cryptography.Xml 8.0.2 -> Pkcs 8.0.1, both with high-severity
+      advisories (GHSA-37gx-xxp4-5rgx, GHSA-846f-f764-76mx). Pkcs also loads the .pfx signing certificate. Remove these pins
+      once the Microsoft.AspNetCore.* packages above are upgraded to versions that depend on fixed releases.
+    -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IdentityServer.Application\IdentityServer.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Web SDK adds these implicitly; a class library has to ask for them. -->
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="IdentityServer.Tests" />
+  </ItemGroup>
+
+</Project>

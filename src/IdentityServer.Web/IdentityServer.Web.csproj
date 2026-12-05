@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Host: HTTP pipeline, OAuth/OIDC endpoints, REST API, admin panel (Razor Pages).
+    AssemblyName stays IdentityServerApi so existing deployments (systemd ExecStart ... IdentityServerApi.dll) keep working.
+  -->
+  <PropertyGroup>
+    <AssemblyName>IdentityServerApi</AssemblyName>
+    <RootNamespace>IdentityServer.Web</RootNamespace>
+    <UserSecretsId>identity-server-api-7f3c1a</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="OpenIddict.AspNetCore" Version="5.8.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.9.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\IdentityServer.Application\IdentityServer.Application.csproj" />
+    <ProjectReference Include="..\IdentityServer.Infrastructure\IdentityServer.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Never ship key material with the published app. Signing certificates are supplied externally. -->
+    <Content Update="wwwroot\**\*.pfx" CopyToPublishDirectory="Never" />
+    <!-- Local developer settings hold local credentials: never in a published build or image. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <!--
+      The Production file holds every production secret (it is the only settings source besides appsettings.json).
+      It lives on the server only: never publish a local copy, so a deploy can never ship or overwrite it.
+    -->
+    <Content Update="appsettings.Production.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+</Project>

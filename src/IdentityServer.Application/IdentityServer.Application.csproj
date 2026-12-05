@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Application layer: contracts only (DTOs, service interfaces, Result type, options).
+    No dependency on ASP.NET Core, EF Core, Identity or OpenIddict - keep it that way.
+  -->
+  <PropertyGroup>
+    <RootNamespace>IdentityServer.Application</RootNamespace>
+  </PropertyGroup>
+
+</Project>

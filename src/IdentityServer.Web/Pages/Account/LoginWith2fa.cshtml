@@ -1,0 +1,32 @@
+@page
+@model LoginWith2faModel
+@{
+    ViewData["Title"] = "Two-step sign-in";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+    <h1>Two-step sign-in</h1>
+    @if (Model.UseRecoveryCode)
+    {
+        <p class="lead">Enter one of the recovery codes you saved when you set up two-step sign-in. Each code works once.</p>
+    }
+    else
+    {
+        <p class="lead">Enter the 6-digit code from your authenticator app.</p>
+    }
+    @if (Model.Error is not null)
+    {
+        <div class="errors" role="alert">@Model.Error</div>
+    }
+    <form method="post" asp-route-returnUrl="@Model.ReturnUrl">
+        <input type="hidden" name="UseRecoveryCode" value="@(Model.UseRecoveryCode ? "true" : "false")" />
+        <label for="Code">@(Model.UseRecoveryCode ? "Recovery code" : "Code")</label>
+        <input id="Code" name="Code" type="text" autocomplete="one-time-code" inputmode="@(Model.UseRecoveryCode ? "text" : "numeric")" required autofocus />
+        <div class="form-actions"><button class="btn primary block" type="submit">Verify</button></div>
+    </form>
+    @if (!Model.UseRecoveryCode)
+    {
+        <p class="lead" style="margin-top:12px"><a href="/Account/LoginWith2fa?recovery=true&amp;returnUrl=@Uri.EscapeDataString(Model.ReturnUrl ?? "/admin")">Lost your phone? Use a recovery code</a></p>
+    }
+</div>

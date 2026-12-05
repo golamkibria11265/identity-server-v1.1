@@ -1,0 +1,51 @@
+@page "/admin/audit"
+@model IdentityServer.Web.Pages.Admin.Audit.IndexModel
+@{ ViewData["Title"] = "Audit log"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>Audit log</h1>
+        <p>An immutable record of sign-ins and administrative changes: who did what, from where.</p>
+    </div>
+</div>
+
+<form method="get" class="toolbar">
+    <input type="text" name="action" value="@Model.Action" placeholder="Action (e.g. auth.login)" />
+    <input type="text" name="actor" value="@Model.Actor" placeholder="Actor id" />
+    <select name="success">
+        <option value="">Any result</option>
+        <option value="true" selected="@(Model.Success == true)">Success</option>
+        <option value="false" selected="@(Model.Success == false)">Failure</option>
+    </select>
+    <button class="btn" type="submit">Filter</button>
+</form>
+
+<div class="card flush">
+    <div class="table-wrap">
+    <table>
+        <thead><tr><th>Time (UTC)</th><th>Action</th><th>Actor</th><th>Target</th><th>IP</th><th>Result</th><th>Details</th></tr></thead>
+        <tbody>
+        @foreach (var e in Model.Logs.Items)
+        {
+            <tr>
+                <td class="mono">@e.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td><span class="chip">@e.Action</span></td>
+                <td class="mono">@e.ActorId</td>
+                <td class="mono">@e.Target</td>
+                <td class="mono">@e.IpAddress</td>
+                <td><span class="badge dot @(e.Success ? "ok" : "off")">@(e.Success ? "Success" : "Failed")</span></td>
+                <td class="muted">@e.Details</td>
+            </tr>
+        }
+        @if (Model.Logs.Items.Count == 0) { <tr><td colspan="7" class="empty">No entries.</td></tr> }
+        </tbody>
+    </table>
+    </div>
+    <div class="pager">
+        <span>Page @Model.Logs.Page of @Math.Max(1, Model.Logs.TotalPages) &middot; @Model.Logs.Total entries</span>
+        <div class="btns">
+            @if (Model.Logs.Page > 1) { <a class="btn sm" asp-page="Index" asp-route-p="@(Model.Logs.Page - 1)" asp-route-action="@Model.Action" asp-route-actor="@Model.Actor" asp-route-success="@Model.Success">Previous</a> }
+            @if (Model.Logs.Page < Model.Logs.TotalPages) { <a class="btn sm" asp-page="Index" asp-route-p="@(Model.Logs.Page + 1)" asp-route-action="@Model.Action" asp-route-actor="@Model.Actor" asp-route-success="@Model.Success">Next</a> }
+        </div>
+    </div>
+</div>

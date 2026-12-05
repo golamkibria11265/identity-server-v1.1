@@ -1,0 +1,46 @@
+# Local / staging stack. Setup:
+#   1. copy deploy/appsettings.Docker.example.json to secrets/appsettings.Production.json and replace every [PLACEHOLDER]
+#   2. copy deploy/.env.example to deploy/.env (SQL Server's own admin password only)
+#   3. place the CA-issued (or self-signed) token-signing certificate at secrets/signing.pfx
+# The identity server reads ALL its settings from that one file: it takes nothing from environment variables.
+# HTTPS is terminated by a reverse proxy on the host in front of 127.0.0.1:5010 (see docs/deployment.md, nginx).
+services:
+  identity:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    secrets:
+      - signing.pfx
+    volumes:
+      - ../secrets/appsettings.Production.json:/app/appsettings.Production.json:ro
+    ports:
+      # Loopback only: clients must come through the reverse proxy, never straight to the app.
+      - "127.0.0.1:5010:5010"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${DB_SA_PASSWORD}
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+secrets:
+  signing.pfx:
+    file: ../secrets/signing.pfx
+
+volumes:
+  sqldata:

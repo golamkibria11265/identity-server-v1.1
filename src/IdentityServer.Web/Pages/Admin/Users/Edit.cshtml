@@ -1,0 +1,90 @@
+@page "/admin/users/edit/{id:long?}"
+@model IdentityServer.Web.Pages.Admin.Users.EditModel
+@{ ViewData["Title"] = Model.IsNew ? "New user" : "Edit user"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>@(Model.IsNew ? "New user" : "Edit user")</h1>
+        <p>@(Model.IsNew ? "Create an account and choose what it is allowed to do." : "Update profile details, roles and access.")</p>
+    </div>
+    <div class="actions"><a class="btn" href="/admin/users">Back to users</a></div>
+</div>
+
+@if (Model.Problems.Count > 0)
+{
+    <div class="alert err"><svg class="ico"><use href="#i-alert"/></svg><div><ul class="errors">@foreach (var p in Model.Problems) { <li>@p</li> }</ul></div></div>
+}
+
+<form method="post" asp-antiforgery="true" action="?handler=Save" class="card">
+    <h2>Profile</h2>
+    <div class="two">
+        <div><label>Name</label><input type="text" name="Input.Name" value="@Model.Input.Name" /></div>
+        <div><label>Email</label><input type="email" name="Input.Email" value="@Model.Input.Email" /></div>
+        <div>
+            <label>Mobile number (login)</label>
+            <input type="text" name="Input.MobileNumber" value="@Model.Input.MobileNumber" />
+            <div class="hint">8-15 digits, optional leading +. Changing it changes the login identifier.</div>
+        </div>
+        @if (Model.IsNew)
+        {
+            <div>
+                <label>Initial password</label>
+                <input type="password" name="Input.Password" autocomplete="new-password" />
+                <div class="hint">Minimum length and complexity are enforced by the server policy.</div>
+            </div>
+        }
+        else
+        {
+            <div><label>Status text</label><input type="text" name="Input.Status" value="@Model.Input.Status" /></div>
+        }
+        <div><label>Transaction limit package id</label><input type="number" name="Input.TrxLimitPackageId" value="@Model.Input.TrxLimitPackageId" /></div>
+        <div><label>Transaction fee package id</label><input type="number" name="Input.TrxFeePackageId" value="@Model.Input.TrxFeePackageId" /></div>
+    </div>
+
+    @if (Model.IsSuperAdminAccount)
+    {
+        <div class="alert warn" id="sa-note"><svg class="ico"><use href="#i-shield"/></svg><div>
+            This is the <strong>super administrator</strong>: the one account that can do everything and create administrators.
+            Its role and active state are fixed, and it cannot be deleted.
+        </div></div>
+    }
+    else
+    {
+        <label>Roles</label>
+        <div class="checks">
+            @foreach (var role in Model.AllRoles)
+            {
+                <label><input type="checkbox" name="Input.SelectedRoles" value="@role.Name" checked="@Model.Input.SelectedRoles.Contains(role.Name)" /> @role.Name</label>
+            }
+        </div>
+        <div class="hint">Only the super administrator can grant the <code>admin</code> role. The <code>superadmin</code> role cannot be granted.</div>
+
+        <label class="switch"><input type="checkbox" name="Input.IsActive" value="true" checked="@Model.Input.IsActive" /> Active (can sign in)</label>
+        <input type="hidden" name="Input.IsActive" value="false" />
+    }
+
+    <div class="form-actions"><button class="btn primary" type="submit">@(Model.IsNew ? "Create user" : "Save changes")</button> <a class="btn" href="/admin/users">Cancel</a></div>
+</form>
+
+@if (!Model.IsNew)
+{
+    <form method="post" asp-antiforgery="true" action="?handler=ResetPassword" class="card" data-confirm="Reset this user's password and revoke all their sessions?">
+        <h2>Reset password</h2>
+        <p class="muted">Sets a new password and signs the user out of every application.</p>
+        <label>New password</label>
+        <input type="password" name="NewPassword" autocomplete="new-password" />
+        <div class="form-actions"><button class="btn danger" type="submit">Reset password</button></div>
+    </form>
+
+    @if (Model.Existing is { } u)
+    {
+        <div class="card">
+            <h2>Account details</h2>
+            <dl class="facts">
+                <dt>Id</dt><dd class="mono">@u.Id</dd>
+                <dt>Created</dt><dd>@u.CreatedAtUtc.ToString("u")</dd>
+                <dt>Last sign-in</dt><dd>@(u.LastLoginAtUtc?.ToString("u") ?? "never")</dd>
+            </dl>
+        </div>
+    }
+}

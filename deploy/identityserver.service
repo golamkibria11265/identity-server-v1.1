@@ -1,0 +1,33 @@
+# /etc/systemd/system/identityserver.service
+# All settings and secrets are read from /opt/identity-server/appsettings.Production.json (no environment file, no env vars).
+[Unit]
+Description=Identity Server (OpenID Connect / OAuth 2.0)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/identity-server
+ExecStart=/usr/bin/dotnet /opt/identity-server/IdentityServerApi.dll --environment Production
+User=identityserver
+Group=identityserver
+Restart=always
+RestartSec=5
+KillSignal=SIGINT
+SyslogIdentifier=identityserver
+
+# The app listens on loopback only; nginx is the only way in. Nothing here needs root.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+# ProtectSystem=strict makes everything read-only except these. /etc/identityserver must be writable once, so the app can
+# create the signing / data-protection certificates on first start (Security:GenerateMissingCertificates).
+# After they exist and are backed up you may switch that setting to false and use ReadOnlyPaths=/etc/identityserver instead.
+ReadWritePaths=/etc/identityserver
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+@page
+@model AccessDeniedModel
+@{ ViewData["Title"] = "Access denied"; }
+
+<div class="card login">
+    <div class="status-icon"><svg class="ico"><use href="#i-lock"/></svg></div>
+    <h1>Access denied</h1>
+    <p class="lead">Your account does not have permission to open the administration panel.</p>
+    <form method="post" asp-antiforgery="true" action="/Account/Logout"><button class="btn block" type="submit">Sign out</button></form>
+</div>

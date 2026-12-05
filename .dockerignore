@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/*.pfx
+**/*.key
+.git/
+.github/
+tests/
+.env
+# local developer settings (local credentials) must never end up in an image layer
+**/appsettings.Development.json
+**/appsettings.*.local.json
+# the real Production settings hold secrets; docker-compose mounts them at run time instead
+**/appsettings.Production.json
+secrets/

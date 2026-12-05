@@ -1,0 +1,53 @@
+@page "/connect/verify"
+@model VerifyModel
+@{
+    ViewData["Title"] = "Connect a device";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+@if (Model.Approved)
+{
+    <div class="status-icon ok"><svg class="ico"><use href="#i-check"/></svg></div>
+    <h1>Device connected</h1>
+    <p class="lead">You can go back to your device. It will finish signing in by itself.</p>
+}
+else if (Model.Denied)
+{
+    <h1>Request denied</h1>
+    <p class="lead">The device was not signed in. You can close this page.</p>
+}
+else if (Model.ClientName is not null)
+{
+    <h1>Allow this device?</h1>
+    <p class="lead"><strong>@Model.ClientName</strong> wants to sign in as you with these permissions:</p>
+    <ul class="scopes">
+        @foreach (var scope in Model.RequestedScopes)
+        {
+            <li><code>@scope</code></li>
+        }
+    </ul>
+    <p class="lead">Only continue if this code is shown on a device you are using right now.</p>
+    <form method="post">
+        <input type="hidden" name="user_code" value="@Model.UserCode" />
+        <div class="form-actions">
+            <button class="btn primary block" type="submit" name="decision" value="approve">Allow</button>
+            <button class="btn block" type="submit" name="decision" value="deny">Deny</button>
+        </div>
+    </form>
+}
+else
+{
+    <h1>Connect a device</h1>
+    <p class="lead">Enter the code shown on your TV, terminal or command line.</p>
+    @if (Model.Error is not null)
+    {
+        <div class="errors" role="alert">@Model.Error</div>
+    }
+    <form method="get" action="/connect/verify">
+        <label for="user_code">Code</label>
+        <input id="user_code" name="user_code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus value="@Model.UserCode" />
+        <div class="form-actions"><button class="btn primary block" type="submit">Continue</button></div>
+    </form>
+}
+</div>

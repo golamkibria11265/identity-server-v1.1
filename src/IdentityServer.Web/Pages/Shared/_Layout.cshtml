@@ -1,0 +1,118 @@
+@{
+    // Pages that set ViewData["Bare"] (sign-in, sign-out) never show the console shell or the current user's identity.
+    var signedIn = ViewData["Bare"] is not true
+                   && User.Identity?.IsAuthenticated == true && (User.IsInRole("superadmin") || User.IsInRole("admin"));
+    var isSuper = User.IsInRole("superadmin");
+    var path = (Context.Request.Path.Value ?? "/").TrimEnd('/').ToLowerInvariant();
+    string Active(string prefix) => prefix == "/admin"
+        ? (path == "/admin" ? "active" : "")
+        : (path == prefix || path.StartsWith(prefix + "/") ? "active" : "");
+    var displayName = User.Identity?.Name ?? "";
+    var initialChar = displayName.FirstOrDefault(char.IsLetterOrDigit);
+    var initial = initialChar == default(char) ? "?" : char.ToUpperInvariant(initialChar).ToString();
+    var roleLabel = isSuper ? "Super administrator" : "Administrator";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <title>@ViewData["Title"] · Identity Server</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpath d='M12 5l6 2.5v4.2c0 3.6-2.4 6.2-6 7.3-3.6-1.100-6-3.700-6-7.300V7.500L12 5z' fill='none' stroke='white' stroke-width='1.600' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/assets/admin.css" />
+</head>
+<body class="@(signedIn ? "app" : "bare")">
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6H9v6H5a1 1 0 01-1-1v-8z" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/></symbol>
+        <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M2.500 20c.5-3.500 3-5.500 6.500-5.500s6 2 6.500 5.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/><path d="M16 4.500a3.500 3.500 0 010 7M18 14.800c1.800.7 3 2.500 3.400 5.200" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-apps" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="7" height="7" rx="1.500" fill="none" stroke="currentColor" stroke-width="1.800"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.500" fill="none" stroke="currentColor" stroke-width="1.800"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.500" fill="none" stroke="currentColor" stroke-width="1.800"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.500" fill="none" stroke="currentColor" stroke-width="1.800"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M11 12l9-9m-3 3l3 3m-6-0l2 2" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M8 10.500V8a4 4 0 018 0v2.500" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M16 16l4 4" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3L12 4z" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M8 12.500l2.800 2.800L16 9.800" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2" fill="none" stroke="currentColor" stroke-width="1.800"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.800"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"/></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.500-6 4 12 2.500-6h5" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    </defs>
+</svg>
+
+@if (signedIn)
+{
+    <div class="shell">
+        <aside class="sidebar" id="sidebar">
+            <a class="brand" href="/admin">
+                <span class="brand-mark"><svg class="ico"><use href="#i-shield"/></svg></span>
+                <span class="brand-text"><strong>Identity Server</strong><small>Admin console</small></span>
+            </a>
+            <nav class="nav" aria-label="Main">
+                <div class="nav-label">Overview</div>
+                <a class="@Active("/admin")" href="/admin"><svg class="ico"><use href="#i-home"/></svg>Dashboard</a>
+                <div class="nav-label">Manage</div>
+                <a class="@Active("/admin/users")" href="/admin/users"><svg class="ico"><use href="#i-users"/></svg>Users</a>
+                @if (isSuper)
+                {
+                    <a class="@Active("/admin/clients")" href="/admin/clients"><svg class="ico"><use href="#i-apps"/></svg>Applications</a>
+                    <a class="@Active("/admin/scopes")" href="/admin/scopes"><svg class="ico"><use href="#i-key"/></svg>Scopes</a>
+                    <a class="@Active("/admin/roles")" href="/admin/roles"><svg class="ico"><use href="#i-lock"/></svg>Roles</a>
+                    <div class="nav-label">Security</div>
+                    <a class="@Active("/admin/audit")" href="/admin/audit"><svg class="ico"><use href="#i-list"/></svg>Audit log</a>
+                }
+            </nav>
+            <div class="sidebar-foot">
+                <div class="me">
+                    <span class="avatar">@initial</span>
+                    <span class="me-text"><strong>@displayName</strong><small>@roleLabel</small></span>
+                </div>
+                <form method="post" asp-antiforgery="true" action="/Account/Logout" class="logout">
+                    <button type="submit" class="signout" title="Sign out"><svg class="ico"><use href="#i-logout"/></svg><span>Sign out</span></button>
+                </form>
+            </div>
+        </aside>
+        <div class="scrim" id="scrim"></div>
+        <div class="content">
+            <header class="topbar">
+                <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu"><svg class="ico"><use href="#i-menu"/></svg></button>
+                <div class="crumbs"><span>Admin</span><span class="sep">/</span><strong>@ViewData["Title"]</strong></div>
+                <span class="spacer"></span>
+                <span class="env-pill"><svg class="ico"><use href="#i-pulse"/></svg>Secure session</span>
+            </header>
+            <main class="page">
+                @if (TempData["Message"] is string message)
+                {
+                    <div class="alert ok" role="status"><svg class="ico"><use href="#i-check"/></svg><div>@message</div><button type="button" class="alert-x" data-dismiss aria-label="Dismiss"><svg class="ico"><use href="#i-x"/></svg></button></div>
+                }
+                @if (TempData["Error"] is string error)
+                {
+                    <div class="alert err" role="alert"><svg class="ico"><use href="#i-alert"/></svg><div>@error</div><button type="button" class="alert-x" data-dismiss aria-label="Dismiss"><svg class="ico"><use href="#i-x"/></svg></button></div>
+                }
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+}
+else
+{
+    <main class="bare-main">
+        <div class="bare-brand"><span class="brand-mark lg"><svg class="ico"><use href="#i-shield"/></svg></span><strong>Identity Server</strong></div>
+        @if (TempData["Message"] is string bareMessage)
+        {
+            <div class="alert ok" role="status"><svg class="ico"><use href="#i-check"/></svg><div>@bareMessage</div></div>
+        }
+        @RenderBody()
+        <p class="bare-foot">Protected area &middot; activity is recorded in the audit log</p>
+    </main>
+}
+<script src="/assets/admin.js"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

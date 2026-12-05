@@ -1,0 +1,176 @@
+using IdentityServer.Infrastructure.DependencyInjection;
+using IdentityServer.Application.Abstractions;
+using System.Net;
+using System.Threading.RateLimiting;
+using IdentityServer.Application.Common;
+using IdentityServer.Infrastructure.Persistence;
+using IdentityServer.Infrastructure.Security;
+using IdentityServer.Web.Authorization;
+using IdentityServer.Web.Middleware;
+using IdentityServer.Application.Configuration;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.OpenApi.Models;
+using OpenIddict.Validation.AspNetCore;
+
+namespace IdentityServer.Web.Extensions;
+
+public static class WebExtensions
+{
+    public static IServiceCollection AddSecurityPolicies(this IServiceCollection services)
+    {
+        services.AddAuthorization(options =>
+        {
+            // Platform management API (applications, scopes, roles, audit): super administrator, or a trusted
+            // service holding identity.manage.
+            options.AddPolicy(AppPolicies.IdentityAdmin, policy => policy
+                .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .AddRequirements(new RoleOrScopeRequirement(AppRoles.SuperAdmin)));
+
+            // User management API: super administrator or admin (or trusted service). The services then limit what an
+            // admin may do: ordinary users only.
+            options.AddPolicy(AppPolicies.UserAdmin, policy => policy
+                .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser()
+                .AddRequirements(new RoleOrScopeRequirement(AppRoles.SuperAdmin, AppRoles.Admin)));
+
+            // Any signed-in end user (bearer token).
+            options.AddPolicy(AppPolicies.AuthenticatedUser, policy => policy
+                .AddAuthenticationSchemes(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme)
+                .RequireAuthenticatedUser());
+
+            // Admin web panel (cookie session): super administrator or admin.
+            options.AddPolicy(AppPolicies.AdminPanel, policy => policy
+                .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+                .RequireAuthenticatedUser()
+                .RequireRole(AppRoles.SuperAdmin, AppRoles.Admin));
+
+            // Platform sections of the panel: super administrator only.
+            options.AddPolicy(AppPolicies.SuperAdminPanel, policy => policy
+                .AddAuthenticationSchemes(IdentityConstants.ApplicationScheme)
+                .RequireAuthenticatedUser()
+                .RequireRole(AppRoles.SuperAdmin));
+        });
+        return services;
+    }
+
+    public static IServiceCollection AddWebInfrastructure(this IServiceCollection services, IConfiguration configuration, IHostEnvironment env)
+    {
+        var security = configuration.GetOptions<SecurityOptions>(SecurityOptions.Section);
+
+        services.AddControllers();
+        services.AddRazorPages(options =>
+        {
+            // Everything under /Admin needs an admin-level session; the platform sections additionally need the super administrator.
+            options.Conventions.AuthorizeFolder("/Admin", AppPolicies.AdminPanel);
+            foreach (var platformSection in new[] { "/Admin/Clients", "/Admin/Scopes", "/Admin/Roles", "/Admin/Audit" })
+            {
+                options.Conventions.AuthorizeFolder(platformSection, AppPolicies.SuperAdminPanel);
+            }
+            options.Conventions.AllowAnonymousToFolder("/Account");
+        });
+
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+        {
+            context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+            if (context.HttpContext.Items.TryGetValue(RequestContextKeys.CorrelationId, out var id))
+            {
+                context.ProblemDetails.Extensions["correlationId"] = id;
+            }
+        });
+        services.AddExceptionHandler<GlobalExceptionHandler>();
+
+        services.AddCors(options => options.AddDefaultPolicy(policy =>
+        {
+            if (security.AllowedOrigins.Length > 0)
+            {
+                policy.WithOrigins(security.AllowedOrigins).AllowAnyHeader().AllowAnyMethod();
+            }
+        }));
+
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.ForwardLimit = 1;
+            foreach (var proxy in security.KnownProxies)
+            {
+                options.KnownProxies.Add(IPAddress.Parse(proxy));
+            }
+            foreach (var network in security.KnownNetworks)
+            {
+                var parts = network.Split('/');
+                options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse(parts[0]), int.Parse(parts[1])));
+            }
+        });
+
+        AddRateLimiting(services, security);
+
+        services.AddHealthChecks()
+            .AddDbContextCheck<DotNetContext>("database", tags: ["ready"])
+            .AddCheck<SigningCertificateHealthCheck>("signing-certificate", tags: ["ready"]);
+
+        services.AddEndpointsApiExplorer();
+        services.AddSwaggerGen(options =>
+        {
+            options.SwaggerDoc("v1", new OpenApiInfo { Title = "Identity Server Management API", Version = "v1" });
+            options.DocInclusionPredicate((doc, api) => api.GroupName == doc);
+            options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+            {
+                Type = SecuritySchemeType.Http,
+                Scheme = "bearer",
+                BearerFormat = "JWT",
+                Description = "Access token from /connect/token"
+            });
+            options.AddSecurityRequirement(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } }] = []
+            });
+        });
+        return services;
+    }
+
+    private static void AddRateLimiting(IServiceCollection services, SecurityOptions security)
+    {
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, ct) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+                }
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                await context.HttpContext.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status429TooManyRequests,
+                    Title = "Too many requests. Retry later."
+                }, ct);
+            };
+
+            static string Client(HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                context.Request.Path.StartsWithSegments("/health")
+                    ? RateLimitPartition.GetNoLimiter("health")
+                    : RateLimitPartition.GetFixedWindowLimiter(Client(context), _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = security.GlobalRateLimitPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0
+                    }));
+
+            // Credential-handling endpoints (token, authorize, login, password reset) get a much tighter budget.
+            options.AddPolicy(AppPolicies.AuthRateLimit, context =>
+                RateLimitPartition.GetFixedWindowLimiter("auth:" + Client(context), _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = security.AuthRateLimitPerMinute,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                }));
+        });
+    }
+}

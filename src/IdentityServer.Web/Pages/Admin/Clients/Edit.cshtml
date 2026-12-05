@@ -1,0 +1,106 @@
+@page "/admin/clients/edit/{clientId?}"
+@model IdentityServer.Web.Pages.Admin.Clients.EditModel
+@{ ViewData["Title"] = Model.IsNew ? "Register application" : "Edit application"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>@(Model.IsNew ? "Register application" : "Edit application")</h1>
+        <p>@(Model.IsNew ? "Give a web app, mobile app or service an identity on this server." : "Change what this application is allowed to request.")</p>
+    </div>
+    <div class="actions"><a class="btn" href="/admin/clients">Back to applications</a></div>
+</div>
+
+@if (Model.Problems.Count > 0)
+{
+    <div class="alert err"><svg class="ico"><use href="#i-alert"/></svg><div><ul class="errors">@foreach (var p in Model.Problems) { <li>@p</li> }</ul></div></div>
+}
+
+@if (Model.IssuedSecret is not null)
+{
+    <div class="alert warn"><svg class="ico"><use href="#i-key"/></svg><div>
+        <strong>Copy the client secret now.</strong> It is stored hashed and can never be shown again.
+        <div class="secret-box">
+            <div id="issued-secret" class="secret">@Model.IssuedSecret</div>
+            <button type="button" class="btn" data-copy="#issued-secret"><svg class="ico"><use href="#i-copy"/></svg><span>Copy</span></button>
+        </div>
+    </div></div>
+}
+
+<form method="post" asp-page-handler="Save" asp-route-clientId="@Model.ClientIdRoute" class="card">
+    <h2>Identity</h2>
+    <div class="two">
+        <div>
+            <label>Client id</label>
+            @if (Model.IsNew) { <input type="text" name="Input.ClientId" value="@Model.Input.ClientId" /> }
+            else { <input type="text" value="@Model.Input.ClientId" disabled /> }
+            <div class="hint">Unique, 3-100 chars: letters, digits, . _ : -</div>
+        </div>
+        <div><label>Display name</label><input type="text" name="Input.DisplayName" value="@Model.Input.DisplayName" /></div>
+        <div>
+            <label>Type</label>
+            @if (Model.IsNew)
+            {
+                <select name="Input.ClientType">
+                    <option value="confidential" selected="@(Model.Input.ClientType == "confidential")">Confidential (server-side app / service)</option>
+                    <option value="public" selected="@(Model.Input.ClientType == "public")">Public (SPA / mobile, PKCE only, no secret)</option>
+                </select>
+            }
+            else { <input type="text" value="@Model.Input.ClientType" disabled /> }
+        </div>
+        @if (Model.IsNew)
+        {
+            <div>
+                <label>Client secret (optional)</label>
+                <input type="password" name="Input.ClientSecret" autocomplete="new-password" />
+                <div class="hint">Leave empty to generate a strong secret. Ignored for public clients.</div>
+            </div>
+        }
+    </div>
+
+    <label>Grant types</label>
+    <div class="checks">
+        @foreach (var grant in AppGrantTypes.All)
+        {
+            <label><input type="checkbox" name="Input.GrantTypes" value="@grant" checked="@Model.Input.GrantTypes.Contains(grant)" /> @grant</label>
+        }
+    </div>
+    <div class="hint">authorization_code = browser sign-in (SSO, PKCE enforced) &middot; client_credentials = service-to-service &middot; refresh_token needs offline_access &middot; device_code = TVs, terminals, CLIs (user approves at /connect/verify)</div>
+
+    <label>Allowed scopes</label>
+    <div class="checks">
+        @foreach (var scope in Model.AvailableScopes)
+        {
+            <label><input type="checkbox" name="Input.Scopes" value="@scope" checked="@Model.Input.Scopes.Contains(scope)" /> @scope</label>
+        }
+    </div>
+
+    <div class="two">
+        <div>
+            <label>Redirect URIs (one per line)</label>
+            <textarea name="Input.RedirectUris">@Model.Input.RedirectUris</textarea>
+            <div class="hint">Exact match, https only (http allowed for localhost). Required for authorization_code.</div>
+        </div>
+        <div>
+            <label>Post-logout redirect URIs (one per line)</label>
+            <textarea name="Input.PostLogoutRedirectUris">@Model.Input.PostLogoutRedirectUris</textarea>
+        </div>
+    </div>
+
+    <label>Back-channel logout URI (optional)</label>
+    <input type="url" name="Input.BackchannelLogoutUri" value="@Model.Input.BackchannelLogoutUri" placeholder="https://app.example.com/signout-oidc" />
+    <div class="hint">When a user signs out of the identity server, it POSTs a signed logout token here so this application ends that user's session too (OIDC Back-Channel Logout). https only.</div>
+
+    <label class="switch"><input type="checkbox" name="Input.AllowIntrospection" value="true" checked="@Model.Input.AllowIntrospection" /> Allow token introspection (for resource servers)</label>
+    <input type="hidden" name="Input.AllowIntrospection" value="false" />
+
+    <div class="form-actions"><button class="btn primary" type="submit">@(Model.IsNew ? "Register application" : "Save changes")</button> <a class="btn" href="/admin/clients">Cancel</a></div>
+</form>
+
+@if (!Model.IsNew && Model.Input.ClientType == "confidential")
+{
+    <form method="post" asp-page-handler="Rotate" asp-route-clientId="@Model.ClientIdRoute" class="card" data-confirm="Rotate the secret? The old secret stops working immediately.">
+        <h2>Client secret</h2>
+        <p class="muted">Rotating issues a new secret and invalidates the current one at once. Update the application's configuration straight after.</p>
+        <button class="btn danger" type="submit">Rotate secret</button>
+    </form>
+}

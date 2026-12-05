@@ -1,0 +1,28 @@
+@page "/admin/scopes/edit/{name?}"
+@model IdentityServer.Web.Pages.Admin.Scopes.EditModel
+@{ ViewData["Title"] = Model.IsNew ? "New scope" : "Edit scope"; }
+
+<div class="page-head">
+    <div class="titles">
+        <h1>@(Model.IsNew ? "New scope" : "Edit scope")</h1>
+        <p>Define a permission and the APIs (audiences) that should accept it.</p>
+    </div>
+    <div class="actions"><a class="btn" href="/admin/scopes">Back to scopes</a></div>
+</div>
+@if (Model.Problems.Count > 0)
+{
+    <div class="alert err"><svg class="ico"><use href="#i-alert"/></svg><div><ul class="errors">@foreach (var p in Model.Problems) { <li>@p</li> }</ul></div></div>
+}
+
+<form method="post" asp-page-handler="Save" asp-route-name="@Model.NameRoute" class="card">
+    <label>Name</label>
+    @if (Model.IsNew) { <input type="text" name="Input.Name" value="@Model.Input.Name" /> }
+    else { <input type="text" value="@Model.Input.Name" disabled /> }
+    <div class="hint">No spaces. Example: <code>payments.read</code></div>
+    <label>Display name</label><input type="text" name="Input.DisplayName" value="@Model.Input.DisplayName" />
+    <label>Description</label><input type="text" name="Input.Description" value="@Model.Input.Description" />
+    <label>Resources / audiences (one per line)</label>
+    <textarea name="Input.Resources">@Model.Input.Resources</textarea>
+    <div class="hint">Tokens carrying this scope get these values in <code>aud</code>. Name the API that should accept them.</div>
+    <div class="form-actions"><button class="btn primary" type="submit">Save scope</button> <a class="btn" href="/admin/scopes">Cancel</a></div>
+</form>

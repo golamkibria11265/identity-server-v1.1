@@ -1,0 +1,25 @@
+@page
+@model LogoutModel
+@{
+    ViewData["Title"] = Model.StillSignedIn ? "Sign out" : "Signed out";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+@if (Model.StillSignedIn)
+{
+    <h1>Sign out?</h1>
+    <p class="lead">You are still signed in on this device.</p>
+    <form method="post">
+        <button class="btn primary block" type="submit">Sign out</button>
+    </form>
+    <p class="lead" style="margin-top:12px"><a href="/admin">Stay signed in</a></p>
+}
+else
+{
+    <div class="status-icon ok"><svg class="ico"><use href="#i-check"/></svg></div>
+    <h1>You are signed out</h1>
+    <p class="lead">Your session has ended on this device.</p>
+    <a class="btn primary block" href="/Account/Login">Sign in again</a>
+}
+</div>

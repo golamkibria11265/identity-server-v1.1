@@ -1,0 +1,111 @@
+name: Build, Test & Deploy Identity Server
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_PATH: src/IdentityServer.Web/IdentityServer.Web.csproj
+  TEST_PATH: tests/IdentityServer.Tests/IdentityServer.Tests.csproj
+  PUBLISH_DIR: publish
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  test:
+    name: Build & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore ${{ env.TEST_PATH }}
+
+      - name: Build (warnings visible)
+        run: dotnet build ${{ env.TEST_PATH }} -c Release --no-restore
+
+      - name: Test
+        run: dotnet test ${{ env.TEST_PATH }} -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+
+      - name: Fail on known-vulnerable dependencies
+        run: |
+          dotnet list IdentityServer.sln package --vulnerable --include-transitive 2>&1 | tee vuln.txt
+          if grep -q "has the following vulnerable packages" vuln.txt; then
+            echo "::error::Vulnerable NuGet packages detected"; exit 1
+          fi
+
+      - name: Generate idempotent migration script (review before applying to production)
+        run: |
+          dotnet tool restore
+          dotnet ef migrations script --idempotent --project src/IdentityServer.Infrastructure --startup-project src/IdentityServer.Web --output migrations.sql
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-and-migrations
+          path: |
+            **/test-results.trx
+            migrations.sql
+
+  deploy:
+    name: Deploy to VPS
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    # Configure required reviewers on this environment in GitHub to get a manual approval gate.
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish
+        run: dotnet publish ${{ env.PROJECT_PATH }} -c Release -o ${{ env.PUBLISH_DIR }}
+
+      - name: Guard - no key material or secrets in the package
+        run: |
+          if find ${{ env.PUBLISH_DIR }} \( -name '*.pfx' -o -name '*.key' -o -name '.env' \) | grep -q .; then
+            echo "::error::Key material found in publish output"; exit 1
+          fi
+
+      - name: Deploy files to VPS via SCP
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "publish/*"
+          target: ${{ secrets.VPS_APP_PATH }}
+          strip_components: 1
+
+      - name: Restart service and verify health
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            sudo systemctl daemon-reload
+            sudo systemctl restart identity-server
+            for i in 1 2 3 4 5 6; do
+              if curl --fail --silent --insecure https://127.0.0.1:5001/health/ready >/dev/null; then
+                echo "identity-server is healthy"; exit 0
+              fi
+              sleep 5
+            done
+            sudo systemctl status identity-server --no-pager
+            echo "Health check failed after restart"; exit 1
