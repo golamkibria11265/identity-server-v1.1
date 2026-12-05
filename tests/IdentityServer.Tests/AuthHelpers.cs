@@ -116,6 +116,7 @@ internal static partial class AuthHelpers
         if (next.Contains("/Account/EnrollAuthenticator", StringComparison.OrdinalIgnoreCase))
         {
             var html = await (await browser.GetAsync(next)).Content.ReadAsStringAsync();
+            Assert.Contains("data:image/svg&#x2B;xml;base64,", html); // the QR code is shown next to the manual key
             var key = AuthenticatorKeyField().Match(html).Groups[1].Value;
             Assert.False(string.IsNullOrEmpty(key), "the enrolment page must show the authenticator key");
             var enrolled = await PostCodeAsync(browser, next, html, Totp(key));

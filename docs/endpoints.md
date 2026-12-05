@@ -98,6 +98,7 @@ which keeps the user's password on the identity server's login page only (email 
 | `GET/POST /Account/Login` | anonymous | End users (SSO) and admins | Interactive sign-in. Creates the SSO session cookie shared by all applications. Local `returnUrl` only. For administrators the password is only step one. |
 | `GET/POST /Account/EnrollAuthenticator` | password step done | Administrators, first sign-in | **Two-step sign-in setup** (PCI-DSS 8.4.2): add the key to an authenticator app (RFC 6238 TOTP), confirm with a code, receive 10 one-time recovery codes. |
 | `GET/POST /Account/LoginWith2fa` | password step done | Administrators | Enter the 6-digit code, or a recovery code. Wrong codes count towards the same lockout as wrong passwords. |
+| `GET/POST /Account/Security` | signed-in session | **Any user** | **Optional two-step sign-in, chosen by the user.** Scan a QR code (or type the setup key) in an authenticator app, confirm with one code, save the 10 recovery codes (shown once). Turning it off needs the password plus a current code or recovery code and revokes the user's application sessions; new recovery codes need a current code. Administrators see it but cannot turn it off. Applications link users here. |
 | `POST /Account/Logout` | session + antiforgery | Admin panel, users | Sign out of the server session, with the same back-channel logout as `/connect/endsession`. |
 | `GET /Account/AccessDenied` | anonymous | Signed-in non-admins | Shown when someone without the `admin` or `superadmin` role opens `/admin`. |
 

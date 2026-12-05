@@ -73,6 +73,7 @@
                     <span class="avatar">@initial</span>
                     <span class="me-text"><strong>@displayName</strong><small>@roleLabel</small></span>
                 </div>
+                <a class="signout" href="/Account/Security" title="Two-step sign-in and recovery codes"><svg class="ico"><use href="#i-shield"/></svg><span>Account security</span></a>
                 <form method="post" asp-antiforgery="true" action="/Account/Logout" class="logout">
                     <button type="submit" class="signout" title="Sign out"><svg class="ico"><use href="#i-logout"/></svg><span>Sign out</span></button>
                 </form>

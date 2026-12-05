@@ -19,10 +19,9 @@ public sealed class EnrollAuthenticatorModel(
     IAuditWriter audit,
     TimeProvider clock) : PageModel
 {
-    private const string IssuerLabel = "Identity Server";
-
     [BindProperty] public string Code { get; set; } = string.Empty;
     public string? ReturnUrl { get; private set; }
+    public string? QrDataUri { get; private set; }
     public string? RawKey { get; private set; }
     public string? SharedKey { get; private set; }
     public string? AuthenticatorUri { get; private set; }
@@ -85,17 +84,10 @@ public sealed class EnrollAuthenticatorModel(
 
     private async Task LoadKeyAsync(AspNetUser user)
     {
-        var key = await userManager.GetAuthenticatorKeyAsync(user);
-        if (string.IsNullOrEmpty(key))
-        {
-            await userManager.ResetAuthenticatorKeyAsync(user);
-            key = await userManager.GetAuthenticatorKeyAsync(user);
-        }
-        RawKey = key!;
-        SharedKey = string.Join(' ', Enumerable.Range(0, (RawKey.Length + 3) / 4)
-            .Select(i => RawKey.Substring(i * 4, Math.Min(4, RawKey.Length - i * 4)))).ToLowerInvariant();
-        var account = user.Email ?? user.UserName ?? user.Id.ToString();
-        AuthenticatorUri = $"otpauth://totp/{Uri.EscapeDataString(IssuerLabel)}:{Uri.EscapeDataString(account)}" +
-                           $"?secret={RawKey}&issuer={Uri.EscapeDataString(IssuerLabel)}&digits=6";
+        var setup = await AuthenticatorSetup.LoadAsync(userManager, user);
+        RawKey = setup.RawKey;
+        SharedKey = setup.SharedKey;
+        AuthenticatorUri = setup.AuthenticatorUri;
+        QrDataUri = setup.QrDataUri;
     }
 }

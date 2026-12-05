@@ -1,0 +1,72 @@
+@page
+@model SecurityModel
+@{
+    ViewData["Title"] = "Account security";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+@if (Model.RecoveryCodes is not null)
+{
+    <div class="status-icon ok"><svg class="ico"><use href="#i-check"/></svg></div>
+    <h1>Save your recovery codes</h1>
+    <p class="lead">Each code signs you in once if you lose your phone. They are shown only now; any earlier codes no longer work.</p>
+    <ul class="recovery-codes">
+        @foreach (var code in Model.RecoveryCodes)
+        {
+            <li><code class="recovery-code">@code</code></li>
+        }
+    </ul>
+    <a class="btn primary block" href="/Account/Security">I saved them</a>
+}
+else
+{
+    <h1>Account security</h1>
+    @if (Model.Message is not null) { <div class="alert ok" role="status">@Model.Message</div> }
+    @if (Model.Error is not null) { <div class="errors" role="alert">@Model.Error</div> }
+
+    @if (!Model.Enabled)
+    {
+        <p class="lead">Two-step sign-in is <strong>off</strong>. Turn it on to protect your account with a code from an authenticator app (for example Microsoft Authenticator or Google Authenticator) every time you sign in.</p>
+        <ol class="steps">
+            <li>In the app, add an account and scan this QR code:<br /><img class="qr" src="@Model.Setup!.QrDataUri" alt="QR code to add this account to your authenticator app" width="200" height="200" /></li>
+            <li>Cannot scan? Choose to enter a setup key and type this key (spaces do not matter), time-based:<br /><code id="authenticator-key" data-key="@Model.Setup!.RawKey">@Model.Setup!.SharedKey</code></li>
+            <li>Type the 6-digit code the app shows.</li>
+        </ol>
+        <form method="post" asp-page-handler="Enable">
+            <label for="Code">Code from the app</label>
+            <input id="Code" name="Code" type="text" autocomplete="one-time-code" inputmode="numeric" required />
+            <div class="form-actions"><button class="btn primary block" type="submit">Turn on two-step sign-in</button></div>
+        </form>
+    }
+    else
+    {
+        <p class="lead">Two-step sign-in is <strong>on</strong>. You have <strong id="recovery-codes-left">@Model.RecoveryCodesLeft</strong> unused recovery codes.</p>
+
+        <h2>New recovery codes</h2>
+        <p class="hint">Replaces all current recovery codes. Enter a code from your authenticator app.</p>
+        <form method="post" asp-page-handler="RecoveryCodes">
+            <label for="RecoveryCode">Code from the app</label>
+            <input id="RecoveryCode" name="Code" type="text" autocomplete="one-time-code" inputmode="numeric" required />
+            <div class="form-actions"><button class="btn block" type="submit">Get new recovery codes</button></div>
+        </form>
+
+        @if (Model.RequiredByPolicy)
+        {
+            <p class="hint">Two-step sign-in is required for your role, so it cannot be turned off.</p>
+        }
+        else
+        {
+            <h2>Turn off</h2>
+            <p class="hint">Needs your password and a code from the app (or an unused recovery code). Applications will ask you to sign in again.</p>
+            <form method="post" asp-page-handler="Disable">
+                <label for="Password">Password</label>
+                <input id="Password" name="Password" type="password" autocomplete="current-password" required />
+                <label for="DisableCode">Code from the app or a recovery code</label>
+                <input id="DisableCode" name="Code" type="text" autocomplete="one-time-code" required />
+                <div class="form-actions"><button class="btn danger block" type="submit">Turn off two-step sign-in</button></div>
+            </form>
+        }
+    }
+}
+</div>

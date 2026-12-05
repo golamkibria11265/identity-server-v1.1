@@ -9,7 +9,7 @@ multiple applications, with an administration panel and a management REST API.
 |---|---|
 | **Single sign-on** for many apps: authorization-code flow + PKCE S256 (mandatory), refresh tokens, RP-initiated logout | `/connect/authorize`, `/connect/token`, `/connect/userinfo`, `/connect/endsession` |
 | **Single sign-out**: OIDC Back-Channel Logout notifies every app of the browser session and revokes its tokens | `/connect/endsession`, per-app `backchannel_logout_uri` |
-| **Two-step sign-in for administrators** (authenticator app, TOTP, recovery codes; `amr` in ID tokens) | `/Account/EnrollAuthenticator`, `/Account/LoginWith2fa` |
+| **Two-step sign-in**: required for administrators, optional for every user (QR code for an authenticator app, TOTP, recovery codes; `amr` in ID tokens) | `/Account/Security` (user opts in), `/Account/EnrollAuthenticator`, `/Account/LoginWith2fa` |
 | **Devices without a browser** (TVs, POS terminals, CLIs): device authorization grant, RFC 8628 | `/connect/device`, `/connect/verify` |
 | **Dynamic client registration** (RFC 7591) for MCP clients such as Claude; off by default | `/connect/register` |
 | **Service-to-service** auth: `client_credentials` with per-client scopes and audiences (`aud`) | `/connect/token` |
