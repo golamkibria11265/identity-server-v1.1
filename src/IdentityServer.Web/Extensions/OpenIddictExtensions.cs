@@ -60,7 +60,7 @@ public static class OpenIddictExtensions
                 options.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(token.AuthorizationCodeMinutes));
 
                 ConfigureKeys(options, services, token, env, configuration.GetValue<bool>(SelfSignedCertificates.GenerateSetting));
-                AddDiscoveryMetadata(options, configuration.GetOptions<RegistrationOptions>(RegistrationOptions.Section));
+                AddDiscoveryMetadata(options);
 
                 // JWT access tokens stay signed-but-readable so resource servers can validate them offline via JWKS.
                 options.DisableAccessTokenEncryption();
@@ -110,18 +110,14 @@ public static class OpenIddictExtensions
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    /// <summary>Discovery entries for features OpenIddict does not implement itself (RFC 7591 registration, OIDC back-channel logout).</summary>
-    private static void AddDiscoveryMetadata(OpenIddictServerBuilder options, RegistrationOptions registration)
+    /// <summary>Discovery entries for features OpenIddict does not implement itself (OIDC back-channel logout).</summary>
+    private static void AddDiscoveryMetadata(OpenIddictServerBuilder options)
     {
         // Runs after OpenIddict's own discovery handlers, so the issuer is already resolved (it is computed per request when
         // TokenServer:Issuer is not set).
         options.AddEventHandler<OpenIddict.Server.OpenIddictServerEvents.HandleConfigurationRequestContext>(builder => builder
             .UseInlineHandler(context =>
             {
-                if (registration.Enabled && (context.Issuer ?? context.BaseUri) is { } issuer)
-                {
-                    context.Metadata["registration_endpoint"] = new Uri(issuer, ProtocolEndpoints.Registration).AbsoluteUri;
-                }
                 // OIDC Back-Channel Logout 1.0 §2.1: logout tokens are sent, and ID tokens carry "sid" to match them to sessions.
                 context.Metadata["backchannel_logout_supported"] = true;
                 context.Metadata["backchannel_logout_session_supported"] = true;

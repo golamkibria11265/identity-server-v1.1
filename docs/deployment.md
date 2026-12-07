@@ -257,8 +257,7 @@ not sending `X-Forwarded-Proto` or `Security:KnownProxies` does not match the pr
 2. **Delete the whole `BootstrapSuperAdmin` section from `appsettings.Production.json`** and restart the service.
 3. Create your scopes and applications in the console. Every administrator sets up their own authenticator at first sign-in; if one loses
    the phone, the super administrator uses **Reset MFA** on the Users page (or `POST /api/v1/users/{id}/mfa/reset`).
-4. Optional: for single sign-out, set each application's back-channel logout URI. For MCP clients, see `Registration` in the README
-   (dynamic registration is off until you enable it).
+4. Optional: for single sign-out, set each application's back-channel logout URI. For MCP clients, see docs/mcp-onboarding.md.
 
 ## Rotation
 

@@ -11,7 +11,6 @@ multiple applications, with an administration panel and a management REST API.
 | **Single sign-out**: OIDC Back-Channel Logout notifies every app of the browser session and revokes its tokens | `/connect/endsession`, per-app `backchannel_logout_uri` |
 | **Two-step sign-in**: required for administrators, optional for every user (QR code for an authenticator app, TOTP, recovery codes; `amr` in ID tokens) | `/Account/Security` (user opts in), `/Account/EnrollAuthenticator`, `/Account/LoginWith2fa` |
 | **Devices without a browser** (TVs, POS terminals, CLIs): device authorization grant, RFC 8628 | `/connect/device`, `/connect/verify` |
-| **Dynamic client registration** (RFC 7591) for MCP clients such as Claude; off by default | `/connect/register` |
 | **Service-to-service** auth: `client_credentials` with per-client scopes and audiences (`aud`) | `/connect/token` |
 | Discovery + JWKS so every API validates tokens offline | `/.well-known/openid-configuration`, `/.well-known/jwks` |
 | Token introspection (RFC 7662) + revocation (RFC 7009) | `/connect/introspect`, `/connect/revocation` |
@@ -23,7 +22,7 @@ multiple applications, with an administration panel and a management REST API.
 ### Standards
 
 The protocol surface follows OAuth 2.1 / RFC 9700 (OAuth 2.0 Security BCP), OpenID Connect Core, Discovery, RP-Initiated Logout and
-Back-Channel Logout, RFC 8628 (device grant) and RFC 7591 (dynamic registration), using OpenIddict's standard pipeline.
+Back-Channel Logout, RFC 8628 (device grant), using OpenIddict's standard pipeline.
 Supported grants: `authorization_code` (+ PKCE, S256 only), `refresh_token`, `client_credentials`, `urn:ietf:params:oauth:grant-type:device_code`.
 The resource-owner **password** and **implicit** grants are not supported. Token and error responses carry only the standard
 RFC 6749 / OIDC fields, with real HTTP status codes. Clients should read every endpoint from the discovery document rather than hard-coding paths.
@@ -55,7 +54,6 @@ secret or host name still contains one.
 | `Security:KnownProxies` / `KnownNetworks` | Trusted reverse proxies for `X-Forwarded-*`. |
 | `Security:SessionIdleMinutes` | Sign-in session (admin panel and SSO) ends after this many idle minutes; activity renews it. Default 15; Production refuses more (PCI-DSS 8.2.8). |
 | `Security:RequireAdminMfa` | Administrators sign in with an authenticator code. Default `true`; Production refuses `false` (PCI-DSS 8.4.2). |
-| `Registration:Enabled` / `InitialAccessToken` / `AllowedScopes` | RFC 7591 dynamic registration. Off by default. With an initial access token only its holders can register; without it registration is open (public PKCE clients only, allow-listed scopes, rate limited, audited). |
 | `AllowedHosts` | Public host name(s). |
 | `Database:MigrateOnStartup` | `true` only in dev/staging. Production: apply the generated `migrations.sql` (CI artifact). |
 

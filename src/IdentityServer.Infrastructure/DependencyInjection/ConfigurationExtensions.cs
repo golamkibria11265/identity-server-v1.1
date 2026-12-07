@@ -16,7 +16,6 @@ public static class ConfigurationExtensions
         services.AddOptions<DatabaseOptions>().Bind(configuration.GetSection(DatabaseOptions.Section));
         services.AddOptions<BootstrapSuperAdminOptions>().Bind(configuration.GetSection(BootstrapSuperAdminOptions.Section));
         services.AddOptions<SeedOptions>().Bind(configuration.GetSection(SeedOptions.Section));
-        services.AddOptions<RegistrationOptions>().Bind(configuration.GetSection(RegistrationOptions.Section));
         services.AddSingleton(TimeProvider.System);
         return services;
     }

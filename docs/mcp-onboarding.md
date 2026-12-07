@@ -58,7 +58,7 @@ is audited as `role.permissions.update`.
 
 ### 3.3 Register the application
 
-**Option A, administrator registers it** (recommended when you control the connector):
+An administrator registers the connector (dynamic self-registration is not supported):
 
 ```http
 POST /api/v1/clients
@@ -76,21 +76,6 @@ POST /api/v1/clients
 An `mcp` application is always created with the baseline `openid` + `mcp:connect` added to what you list, so it is able to
 sign in and connect. It starts with **no tool access**: leave the tool scopes out.
 
-**Option B, the connector registers itself** (Claude does this with RFC 7591): set in `appsettings.Production.json`
-
-```json
-"Registration": {
-  "Enabled": true,
-  "InitialAccessToken": "[INITIAL_ACCESS_TOKEN]",
-  "AllowedScopes": [ "openid", "offline_access", "mcp.crm:connect" ]
-}
-```
-
-- `AllowedScopes` is the **baseline only**: never list tool scopes here. A registration asking for anything else is refused
-  with `invalid_client_metadata`.
-- Set an `InitialAccessToken` so that only parties you gave it to can register. Open registration is possible but then anyone
-  on the internet can create client records (they are still public clients, allow-listed, rate limited and audited).
-- Registered clients get a `dcr-` id and are listed under Applications; every registration is audited as `client.register.dynamic`.
 
 ### 3.4 Give tool access later
 
@@ -152,14 +137,14 @@ Changes to a role apply at the user's **next refresh**; an access token already 
 - **Least privilege.** Start every MCP application with the baseline, add the narrowest tool scopes, and keep high-risk tools
   (delete, export, payments) behind a dedicated scope and role. This supports the access-control expectations of the Bangladesh
   Bank ICT Security Guideline and PCI-DSS requirement 7 (access by need to know).
-- **Audit trail.** `client.register.dynamic`, `client.update`, `role.permissions.update` and `role.create` record who changed
+- **Audit trail.** `client.register`, `client.update`, `role.permissions.update` and `role.create` record who changed
   what and when, from which address. Review them regularly and retain them per your policy.
 - **Personal data.** Tokens carry name, email or phone only when the `profile`, `email` or `phone` scope was granted. An MCP
   application usually needs none of them: do not allow them for it, and do not log tokens or their contents on the MCP server.
-- **Transport and secrets.** HTTPS only. A public connector holds no client secret (PKCE instead); keep `InitialAccessToken`
-  and signing keys in the server's settings file only, never in source control.
+- **Transport and secrets.** HTTPS only. A public connector holds no client secret (PKCE instead); keep signing keys
+  in the server's settings file only, never in source control.
 - **Consent.** Sign-in consent is implicit: nobody is asked to approve scopes, so the allowed lists above are the real control.
-  Do not allow self-registration on a server that untrusted parties can reach without an `InitialAccessToken`.
+  Applications can only be registered by an administrator.
 
 ## 7. Troubleshooting
 
@@ -168,8 +153,6 @@ Changes to a role apply at the user's **next refresh**; an access token already 
 | Connector gets `invalid_scope` | The scope is not in the application's allowed list (gate 1) |
 | Sign-in works but the tool says insufficient scope | The user's role does not allow it (gate 2), or the token was issued before the change: refresh |
 | Token has no `aud` | None of the granted scopes has a resource, or the connect scope is not allowed for the role |
-| `/connect/register` returns 404 | `Registration:Enabled` is false |
-| Registration returns `invalid_client_metadata` | A requested scope is not in `Registration:AllowedScopes`, or a grant other than authorization code/refresh was asked |
 | Role page does not list `mcp:connect` or `openid` | By design: those scopes are not role-controlled |
 
 ## 8. Known limits

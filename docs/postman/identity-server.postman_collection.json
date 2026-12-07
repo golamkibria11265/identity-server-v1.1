@@ -2839,8 +2839,8 @@
                               ]
                  },
                  {
-                     "name":  "7 - Devices and dynamic registration",
-                     "description":  "RFC 8628 device authorization grant (TVs, POS terminals, CLIs) and RFC 7591 dynamic client registration (MCP clients such as Claude).",
+                     "name":  "7 - Devices",
+                     "description":  "RFC 8628 device authorization grant (TVs, POS terminals, CLIs).",
                      "item":  [
                                   {
                                       "name":  "7.1 Register a device app (public client, device_code grant)",
@@ -2982,46 +2982,6 @@
                                                                                 "  if (pm.response.code === 200) { pm.expect(pm.response.json()).to.have.property(\u0027access_token\u0027); }",
                                                                                 "  else { pm.expect(pm.response.json().error).to.be.oneOf([\u0027authorization_pending\u0027, \u0027slow_down\u0027]); }",
                                                                                 "});"
-                                                                            ]
-                                                               }
-                                                }
-                                  },
-                                  {
-                                      "name":  "7.4 Dynamic client registration (RFC 7591)",
-                                      "description":  "Answers 404 unless Registration:Enabled is true. Public clients only (token_endpoint_auth_method \"none\" + PKCE). If Registration:InitialAccessToken is set, add it as a Bearer token.",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  {
-                                                                     "key":  "Content-Type",
-                                                                     "value":  "application/json"
-                                                                 },
-                                                      "url":  {
-                                                                  "raw":  "{{baseUrl}}/connect/register",
-                                                                  "host":  [
-                                                                               "{{baseUrl}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "connect",
-                                                                               "register"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"client_name\": \"MCP client\",\n  \"redirect_uris\": [\"{{redirectUri}}\"],\n  \"grant_types\": [\"authorization_code\", \"refresh_token\"],\n  \"response_types\": [\"code\"],\n  \"token_endpoint_auth_method\": \"none\"\n}",
-                                                                   "options":  {
-                                                                                   "raw":  {
-                                                                                               "language":  "json"
-                                                                                           }
-                                                                               }
-                                                               }
-                                                  },
-                                      "event":  {
-                                                    "listen":  "test",
-                                                    "script":  {
-                                                                   "type":  "text/javascript",
-                                                                   "exec":  [
-                                                                                "pm.test(\u0027201 when enabled, 404 when disabled\u0027, () =\u003e pm.expect(pm.response.code).to.be.oneOf([201, 404]));",
-                                                                                "if (pm.response.code === 201) { pm.environment.set(\u0027dynamicClientId\u0027, pm.response.json().client_id); }"
                                                                             ]
                                                                }
                                                 }

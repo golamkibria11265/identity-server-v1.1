@@ -103,12 +103,6 @@ public interface IScopeCommandService
 
 // ---- Auditing ----
 
-/// <summary>RFC 7591 dynamic client registration. Failures carry the RFC error code in <see cref="Error.Code"/>.</summary>
-public interface IDynamicClientRegistration
-{
-    Task<Result<DynamicClientRegistration>> RegisterAsync(DynamicClientRegistrationRequest request, CancellationToken ct = default);
-}
-
 public interface IAuditWriter
 {
     /// <summary>Records who did what. Actor, IP and correlation id are taken from the ambient request context.</summary>

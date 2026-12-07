@@ -68,8 +68,6 @@ public static class ProtocolEndpoints
     public const string Device = "connect/device";
     /// <summary>RFC 8628 §3.3 verification URI (the user enters the code here, in any browser).</summary>
     public const string Verification = "connect/verify";
-    /// <summary>RFC 7591 dynamic client registration endpoint (only when Registration:Enabled).</summary>
-    public const string Registration = "connect/register";
 }
 
 public static class AppPolicies

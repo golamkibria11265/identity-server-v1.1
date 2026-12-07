@@ -63,23 +63,6 @@ public sealed class SecurityOptions
     [Range(1, 100_000)] public int GlobalRateLimitPerMinute { get; set; } = 600;
 }
 
-/// <summary>RFC 7591 dynamic client registration (/connect/register), e.g. for MCP clients such as Claude. Off by default.</summary>
-public sealed class RegistrationOptions
-{
-    public const string Section = "Registration";
-
-    public bool Enabled { get; set; }
-
-    /// <summary>
-    /// Optional RFC 7591 "initial access token". When set, callers must send it as a bearer token, so only parties you gave it
-    /// to can register. When empty, registration is open (still public clients only, allow-listed scopes, rate limited, audited).
-    /// </summary>
-    public string? InitialAccessToken { get; set; }
-
-    /// <summary>Scopes a dynamically registered client may hold. Empty = openid, profile, email, offline_access.</summary>
-    public string[] AllowedScopes { get; set; } = [];
-}
-
 public sealed class DatabaseOptions
 {
     public const string Section = "Database";

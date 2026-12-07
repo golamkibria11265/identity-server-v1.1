@@ -52,7 +52,6 @@ public static class InfrastructureExtensions
         services.AddScoped<IClientQueryService>(sp => sp.GetRequiredService<ClientQueryService>());
         services.AddScoped<IClientAccessPolicy>(sp => sp.GetRequiredService<ClientQueryService>());
         services.AddScoped<IClientCommandService, ClientCommandService>();
-        services.AddScoped<IDynamicClientRegistration, DynamicClientRegistrationService>();
         services.AddScoped<IScopeQueryService, ScopeQueryService>();
         services.AddScoped<IScopeCommandService, ScopeCommandService>();
 

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IdentityServer.Tests;
 
 /// <summary>
-/// The whole MCP story from docs/mcp-onboarding.md, end to end: a connector (Claude-like) registers itself with the connect
+/// The whole MCP story from docs/mcp-onboarding.md, end to end: a connector (Claude-like) is registered by an administrator with the connect
 /// scope only, tool access is allowed later by an administrator, and a user receives it only through their role.
 /// </summary>
 public class McpConnectorFlowTests(ApiFactory factory) : IClassFixture<ApiFactory>
@@ -46,33 +46,19 @@ public class McpConnectorFlowTests(ApiFactory factory) : IClassFixture<ApiFactor
         Assert.True((await factory.WithServiceAsync(sp => sp.GetRequiredService<IRolePermissionService>().SetAsync(role,
             new SetRolePermissionsRequest { Scopes = [connect, search] }))).Succeeded);
 
-        // 2. Dynamic registration may only hand out the baseline: the connect scope is allow-listed, the tool scope is not.
-        using var app = factory.WithWebHostBuilder(b =>
+        // 2. An administrator registers the connector with the baseline only: the connect scope is allowed, the tool scope is not.
+        var clientId = "mcp-connector-" + suffix;
+        var registered = await factory.WithServiceAsync(sp => sp.GetRequiredService<IClientCommandService>().RegisterAsync(new RegisterClientRequest
         {
-            b.UseSetting("Registration:Enabled", "true");
-            b.UseSetting("Registration:AllowedScopes:0", "openid");
-            b.UseSetting("Registration:AllowedScopes:1", connect);
-        });
-        var http = app.CreateClient();
-
-        object Metadata(string scope) => new
-        {
-            client_name = "Claude connector",
-            redirect_uris = new[] { AuthHelpers.CallbackUri },
-            grant_types = new[] { "authorization_code" },
-            response_types = new[] { "code" },
-            token_endpoint_auth_method = "none",
-            scope
-        };
-
-        var tooMuch = await http.PostAsJsonAsync("/connect/register", Metadata($"openid {connect} {search}"));
-        Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
-        Assert.Equal("invalid_client_metadata", (await tooMuch.ReadJsonAsync()).GetProperty("error").GetString());
-
-        var registeredResponse = await http.PostAsJsonAsync("/connect/register", Metadata($"openid {connect}"));
-        var registered = await registeredResponse.ReadJsonAsync();
-        Assert.Equal(HttpStatusCode.Created, registeredResponse.StatusCode);
-        var clientId = registered.GetProperty("client_id").GetString()!;
+            ClientId = clientId,
+            DisplayName = "Claude connector",
+            ClientType = ClientKind.Public,
+            ApplicationType = ApplicationType.Mcp,
+            RedirectUris = [AuthHelpers.CallbackUri],
+            GrantTypes = [AppGrantTypes.AuthorizationCode],
+            Scopes = ["openid", connect]
+        }));
+        Assert.True(registered.Succeeded, registered.Error?.Message);
 
         // 3. Two users: one whose role allows the MCP server, one whose role allows nothing.
         var allowedUser = await factory.CreateUserAsync(roles: [role]);

@@ -17,7 +17,6 @@ smallest possible amount of custom code.**
 | Scopes to token | `UserPrincipalFactory.CreateAsync` (called on code AND refresh) |
 | Audience | From scope -> resources mapping (`ResolveResourcesAsync`) |
 | Consent | `ConsentType.Implicit`: no consent screen |
-| Registration | RFC 7591 dynamic registration at `/connect/register` (when enabled) |
 | Library | OpenIddict 5.8.0 |
 
 ## 2. Standard parts (no custom code)
@@ -26,7 +25,7 @@ smallest possible amount of custom code.**
 - An application's allowed permissions are its **client scope permissions** (already built).
 - A tool needs a scope; the resource server (MCP server) checks `scope` and `aud` in the JWT. A missing scope returns
   `403` + `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."` (RFC 6750).
-- PKCE, exact redirect URIs, refresh rotation, revocation (RFC 7009), discovery (RFC 8414), dynamic registration (RFC 7591).
+- PKCE, exact redirect URIs, refresh rotation, revocation (RFC 7009), discovery (RFC 8414).
 - Custom roles use the existing ASP.NET Identity role table.
 - Revocation delay: signed JWT, 10 min max. Introspection (RFC 7662, existing) only for critical tools.
 
@@ -58,9 +57,8 @@ resources), per-scope enabled flag, approval workflow, expiring grants.
 
 1. **Consent stays implicit (DECIDED).** No consent screen is added. Because there is no per-user consent, access is
    controlled entirely by the admin-managed allowed lists: effective scopes = requested ∩ client's allowed ∩ role-allowed.
-   Consequence: a dynamically registered client (Claude connector) gets only the scopes an admin has allowed for it, so
-   the registration allowlist (item 4) and the baseline-only rule are the controls that matter. Revisit if third-party
-   clients outside your control are ever allowed to self-register.
+   Consequence: an MCP application (Claude connector), registered by an administrator, gets only the scopes an admin has
+   allowed for it, so the baseline-only rule is the control that matters. Dynamic self-registration is not supported.
 2. **RFC 8707 resource indicators.** MCP's authorization spec expects the `resource` parameter and audience binding. Today
    audience comes from scope -> resource mapping. VERIFIED in the local OpenIddict.Server 5.8.0 package: the request model
    carries a "resource" parameter, but there is no server handler that validates or applies it (the only resource logic is
@@ -69,7 +67,7 @@ resources), per-scope enabled flag, approval workflow, expiring grants.
    OpenIddict to a release with native RFC 8707 support, after checking its release notes. Decide before phase 3.
 3. **RFC 9728 Protected Resource Metadata** is published by each MCP server, not by this server. We document it and point
    the authorization-server metadata at it.
-4. **Dynamic registration scope policy.** `Registration:AllowedScopes` must contain only the baseline, never tool scopes.
+4. **Baseline-only rule.** Give an MCP application only the baseline when registering it; add tool scopes later.
 5. **Revoke on role-mapping change.** Refresh re-evaluates scopes, so no stale refresh scopes; existing access tokens live
    at most 10 minutes. Keep it; do not add custom revocation unless the window is judged too long.
 
@@ -86,7 +84,7 @@ and refresh.
 
 Phase 4 is DONE (not committed): [mcp-onboarding.md](mcp-onboarding.md) (admin steps, what an MCP server must validate, RFC 9728
 metadata, troubleshooting), Postman requests 2.8 (register an MCP app), 6.19a/6.19b (read and set a role's permissions), README
-link, and `McpConnectorFlowTests` (connector self-registers with the connect scope only; an admin later allows a tool scope; only a
+link, and `McpConnectorFlowTests` (connector registered with the connect scope only; an admin later allows a tool scope; only a
 user whose role allows it receives it). Finding recorded in the guide: the generic `mcp:connect` has no audience, so each MCP server
 should have its own role-controlled connect scope carrying that server's audience.
 
