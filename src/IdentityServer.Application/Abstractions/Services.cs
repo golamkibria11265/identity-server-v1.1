@@ -126,6 +126,13 @@ public interface IRequestContext
 public interface ISessionRevoker
 {
     Task RevokeUserSessionsAsync(long userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Revokes only the user's access tokens. Their refresh tokens (and so their sign-in) stay, and a refresh re-evaluates the scopes,
+    /// so applications renew silently with the new permissions while the old, wider access tokens stop working at once.
+    /// </summary>
+    Task RevokeUserAccessTokensAsync(long userId, CancellationToken ct = default);
+
     Task RevokeClientSessionsAsync(string clientId, CancellationToken ct = default);
 
     /// <summary>Revokes only the tokens the client obtained for itself (client_credentials), not its users' sessions.</summary>

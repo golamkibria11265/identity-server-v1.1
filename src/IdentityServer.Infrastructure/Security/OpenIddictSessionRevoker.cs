@@ -22,6 +22,17 @@ internal sealed class OpenIddictSessionRevoker(
         }
     }
 
+    public async Task RevokeUserAccessTokensAsync(long userId, CancellationToken ct = default)
+    {
+        await foreach (var token in tokens.FindBySubjectAsync(userId.ToString(), ct))
+        {
+            if (await tokens.GetTypeAsync(token, ct) == OpenIddictConstants.TokenTypeHints.AccessToken)
+            {
+                await tokens.TryRevokeAsync(token, ct);
+            }
+        }
+    }
+
     public async Task RevokeServiceTokensAsync(string clientId, CancellationToken ct = default)
     {
         var application = await applications.FindByClientIdAsync(clientId, ct);

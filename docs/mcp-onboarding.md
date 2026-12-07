@@ -159,5 +159,8 @@ Changes to a role apply at the user's **next refresh**; an access token already 
 
 - The `resource` request parameter (RFC 8707) is accepted but not enforced by the OpenIddict version in use; the audience comes
   from the scopes' resources. This is correct for MCP servers that validate `aud`, as above.
-- Removing a role permission does not revoke sessions. Ask for session revocation on permission changes if a 10-minute window is
-  too long for a particular tool; the alternative is to set a shorter `AccessTokenMinutes`.
+- Removing a role permission takes effect at once for tokens this server validates: the access tokens of every user holding that
+  role are revoked, while their refresh tokens stay, so applications renew silently with the narrower scopes. A resource server
+  that validates the JWT offline (JWKS only) cannot see a revocation until the token expires (`AccessTokenMinutes`, 10 by
+  default); for instant effect there, it must introspect tokens or use a short lifetime. Adding a permission needs no revocation
+  and appears at the next refresh.

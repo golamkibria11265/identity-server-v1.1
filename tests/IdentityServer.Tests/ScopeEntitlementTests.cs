@@ -99,6 +99,12 @@ public class ScopeEntitlementTokenTests(ApiFactory factory) : IClassFixture<ApiF
             return true;
         });
 
+    private Task<HttpResponseMessage> UserInfoAsync(string accessToken) =>
+        factory.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Get, "/connect/userinfo")
+        {
+            Headers = { Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken) }
+        });
+
     private Task<JsonElement> SignIn(Setup s) =>
         factory.SignInWithCodeAsync(s.ClientId, s.Secret, s.Email, ApiFactory.StrongPassword, $"openid offline_access {s.Scope}");
 
@@ -125,14 +131,37 @@ public class ScopeEntitlementTokenTests(ApiFactory factory) : IClassFixture<ApiF
     }
 
     [Fact]
-    public async Task Removing_a_permission_takes_effect_at_the_next_refresh()
+    public async Task Adding_a_permission_does_not_end_anyones_access_token_and_other_roles_are_untouched()
+    {
+        var s = await ArrangeAsync();
+        var other = await ArrangeAsync();
+        await Allow(s.Role, s.Scope);
+        await Allow(other.Role, other.Scope);
+        var mine = (await SignIn(s)).GetProperty("access_token").GetString()!;
+        var theirs = (await SignIn(other)).GetProperty("access_token").GetString()!;
+
+        await Allow(s.Role); // removal for ONE role
+
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await UserInfoAsync(mine)).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await UserInfoAsync(theirs)).StatusCode); // a different role is not affected
+        await Allow(other.Role, other.Scope, s.Scope); // adding changes nothing for existing tokens
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await UserInfoAsync(theirs)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Removing_a_permission_ends_the_old_access_token_at_once_and_a_refresh_brings_the_narrower_one()
     {
         var s = await ArrangeAsync();
         await Allow(s.Role, s.Scope);
         var first = await SignIn(s);
-        Assert.Contains(s.Scope, Claim(first.GetProperty("access_token").GetString()!, "scope"));
+        var oldAccess = first.GetProperty("access_token").GetString()!;
+        Assert.Contains(s.Scope, Claim(oldAccess, "scope"));
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await UserInfoAsync(oldAccess)).StatusCode);
 
         await Allow(s.Role); // switch everything off for the role
+
+        // Instant: the wider access token is dead the moment the permission is removed, not 10 minutes later.
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await UserInfoAsync(oldAccess)).StatusCode);
 
         var refreshed = await factory.CreateClient().RequestTokenAsync(new Dictionary<string, string>
         {
@@ -143,6 +172,8 @@ public class ScopeEntitlementTokenTests(ApiFactory factory) : IClassFixture<ApiF
         Assert.True(refreshed.IsSuccessStatusCode, body.ToString());
         var access = body.GetProperty("access_token").GetString()!;
         Assert.DoesNotContain(s.Scope, Claim(access, "scope"));
+        // The user stays signed in: the refresh token still worked, and the new access token is accepted.
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await UserInfoAsync(access)).StatusCode);
         // Not asserted: the audience (aud) of a refreshed token. OpenIddict carries it over from the refresh token; it only says which
         // API the token is for. The permission is the scope, which is gone, so a resource server that checks scope rejects it.
     }

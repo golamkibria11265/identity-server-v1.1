@@ -48,6 +48,7 @@ internal sealed class RolePermissionService(
     DotNetContext db,
     RoleManager<AspNetRole> roleManager,
     IScopeQueryService scopes,
+    ISessionRevoker sessionRevoker,
     IAuditWriter audit) : IRolePermissionService
 {
     public async Task<Result<RolePermissionsDto>> GetAsync(string role, CancellationToken ct = default)
@@ -90,6 +91,18 @@ internal sealed class RolePermissionService(
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync("role.permissions.update", true, entity.Name,
                 $"added: [{string.Join(", ", added)}]; removed: [{string.Join(", ", removed.Select(p => p.Scope).Order(StringComparer.Ordinal))}]", ct: ct);
+
+            if (removed.Count > 0)
+            {
+                // Taking a permission away must work at once, not when the old access tokens expire. Only access tokens are revoked:
+                // the holders' refresh tokens stay, and refreshing re-evaluates the scopes, so applications renew silently with the
+                // narrower set. (Adding a permission needs nothing: it appears at the next refresh.)
+                var holders = await db.UserRoles.Where(ur => ur.RoleId == entity.Id).Select(ur => ur.UserId).ToListAsync(ct);
+                foreach (var userId in holders)
+                {
+                    await sessionRevoker.RevokeUserAccessTokensAsync(userId, ct);
+                }
+            }
         }
         return new RolePermissionsDto(entity.Name!, wanted);
     }
