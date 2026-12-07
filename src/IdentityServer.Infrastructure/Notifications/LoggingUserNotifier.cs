@@ -13,7 +13,8 @@ internal sealed class MissingNotifierStartupWarning(ILogger<MissingNotifierStart
     {
         logger.LogError(
             "No IUserNotifier is registered: the default implementation delivers nothing, so password-reset (forgot password) " +
-            "requests cannot reach users. Register an SMS/email notifier before relying on self-service password reset.");
+            "requests and two-step sign-in change notices cannot reach users. Register an SMS/email notifier before relying on " +
+            "self-service password reset or two-step sign-in.");
         return Task.CompletedTask;
     }
 
@@ -27,6 +28,14 @@ internal sealed class LoggingUserNotifier(ILogger<LoggingUserNotifier> logger) :
         logger.LogWarning(
             "Password reset requested for user {UserId} but no IUserNotifier is configured; the token was not delivered.",
             user.Id);
+        return Task.CompletedTask;
+    }
+
+    public Task SendSecurityNoticeAsync(UserDto user, SecurityNotice notice, CancellationToken ct = default)
+    {
+        logger.LogWarning(
+            "Security notice {Notice} for user {UserId} was not delivered: no IUserNotifier is configured.",
+            notice, user.Id);
         return Task.CompletedTask;
     }
 }

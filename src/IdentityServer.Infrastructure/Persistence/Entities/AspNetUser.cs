@@ -18,5 +18,11 @@ namespace IdentityServer.Infrastructure.Persistence.Entities
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
         public DateTime? LastLoginAtUtc { get; set; }
+
+        /// <summary>
+        /// Time step (Unix seconds / 30) of the newest authenticator code accepted for this user. A code for the same or an older
+        /// step is refused, so a captured code cannot be replayed (RFC 6238 section 5.2).
+        /// </summary>
+        public long? LastTotpStep { get; set; }
     }
 }

@@ -60,6 +60,11 @@ public static class InfrastructureExtensions
         services.AddScoped<IAuditReader, AuditReader>();
         services.AddScoped<ISessionRevoker, OpenIddictSessionRevoker>();
         services.AddScoped<IUserNotifier, LoggingUserNotifier>(); // replace with an SMS/email implementation
+        services.AddScoped<ISecurityNotices, SecurityNotices>();
+
+        // two-step sign-in: encrypted secrets and one-time codes
+        services.AddSingleton<MfaSecretProtector>();
+        services.AddScoped<IAuthenticatorVerifier, AuthenticatorVerifier>();
         if (environment.IsStrict())
         {
             services.AddHostedService<MissingNotifierStartupWarning>(); // loud, once per start, until a real notifier replaces the default
@@ -69,6 +74,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IDataSeeder, RoleSeeder>();
         services.AddScoped<IDataSeeder, ScopeSeeder>();
         services.AddScoped<IDataSeeder, BootstrapSuperAdminSeeder>();
+        services.AddScoped<IDataSeeder, MfaSecretUpgradeSeeder>();
         services.AddHostedService<TokenPruningService>();
         return services;
     }

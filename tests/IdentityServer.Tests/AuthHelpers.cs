@@ -139,6 +139,8 @@ internal static partial class AuthHelpers
             ["UseRecoveryCode"] = recovery ? "true" : "false"
         }));
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> NextStep = new();
+
     /// <summary>The user's authenticator key, read the way the server stores it (tests only).</summary>
     public static async Task<string> AuthenticatorKeyAsync(WebApplicationFactory<Program> factory, string identifier)
     {
@@ -150,9 +152,17 @@ internal static partial class AuthHelpers
     }
 
     /// <summary>RFC 6238 TOTP (HMAC-SHA1, 30-second steps, 6 digits) - what an authenticator app computes from the key.</summary>
+    /// <remarks>
+    /// The server accepts each code once (replay guard), so without <paramref name="at"/> every call for the same key returns the
+    /// code of the NEXT unused 30-second step (the test host accepts a wide window, Security:TotpWindowSteps). Pass <paramref name="at"/>
+    /// to get the code of one exact moment, for example to replay it.
+    /// </remarks>
     public static string Totp(string base32Key, DateTimeOffset? at = null)
     {
-        var counter = (at ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds() / 30;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
+        var counter = at is { } moment
+            ? moment.ToUnixTimeSeconds() / 30
+            : NextStep.AddOrUpdate(base32Key, now, (_, last) => Math.Max(now, last + 1));
         var message = BitConverter.GetBytes(counter);
         if (BitConverter.IsLittleEndian) Array.Reverse(message);
         var hash = HMACSHA1.HashData(Base32Decode(base32Key), message);

@@ -34,6 +34,8 @@ else
             <li>Type the 6-digit code the app shows.</li>
         </ol>
         <form method="post" asp-page-handler="Enable">
+            <label for="EnablePassword">Your password (to confirm it is you)</label>
+            <input id="EnablePassword" name="Password" type="password" autocomplete="current-password" required />
             <label for="Code">Code from the app</label>
             <input id="Code" name="Code" type="text" autocomplete="one-time-code" inputmode="numeric" required />
             <div class="form-actions"><button class="btn primary block" type="submit">Turn on two-step sign-in</button></div>

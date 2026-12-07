@@ -14,6 +14,7 @@ public sealed class LoginWith2faModel(
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     IAuditWriter audit,
+    IAuthenticatorVerifier authenticator,
     TimeProvider clock) : PageModel
 {
     [BindProperty] public string Code { get; set; } = string.Empty;
@@ -48,7 +49,7 @@ public sealed class LoginWith2faModel(
             : new string(Code.Where(char.IsDigit).ToArray());
         var verified = code.Length > 0 && (UseRecoveryCode
             ? (await userManager.RedeemTwoFactorRecoveryCodeAsync(user, code)).Succeeded
-            : await userManager.VerifyTwoFactorTokenAsync(user, userManager.Options.Tokens.AuthenticatorTokenProvider, code));
+            : await authenticator.VerifyAsync(user.Id, code, HttpContext.RequestAborted)); // each code works once (replay guard)
 
         if (!verified)
         {

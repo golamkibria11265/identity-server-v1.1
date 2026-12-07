@@ -61,6 +61,10 @@ internal sealed class ProductionSafetyValidation(IHostEnvironment env, IConfigur
         {
             problems.Add("Security:RequireAdminMfa must be true outside Development (PCI-DSS 8.4.2: MFA for administrative access).");
         }
+        if (options.TotpWindowSteps > 2)
+        {
+            problems.Add("Security:TotpWindowSteps must be at most 2: a wider window gives an attacker more valid codes to guess.");
+        }
         if (options.SessionIdleMinutes > 15)
         {
             problems.Add("Security:SessionIdleMinutes must be at most 15 (PCI-DSS 8.2.8: re-authenticate after 15 minutes idle).");

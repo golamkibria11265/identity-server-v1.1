@@ -136,10 +136,40 @@ public interface IUserNotifier
 {
     /// <summary>Deliver a password-reset token out-of-band (SMS gateway / email). Never log the token.</summary>
     Task SendPasswordResetAsync(UserDto user, string token, CancellationToken ct = default);
+
+    /// <summary>
+    /// Tell the user, out-of-band (SMS / email), that their two-step sign-in changed. This is the user's main defence against
+    /// account takeover: someone who weakens the account must not be able to do it silently. Never include codes or keys.
+    /// </summary>
+    Task SendSecurityNoticeAsync(UserDto user, SecurityNotice notice, CancellationToken ct = default);
 }
 
 public interface IDataSeeder
 {
     int Order { get; }
     Task SeedAsync(CancellationToken ct);
+}
+
+/// <summary>What changed on an account's two-step sign-in (see <see cref="IUserNotifier.SendSecurityNoticeAsync"/>).</summary>
+public enum SecurityNotice
+{
+    TwoFactorEnabled,
+    TwoFactorDisabled,
+    RecoveryCodesRegenerated,
+    TwoFactorResetByAdministrator
+}
+
+/// <summary>Best-effort delivery of <see cref="SecurityNotice"/>s: a failing gateway never fails or undoes the security change.</summary>
+public interface ISecurityNotices
+{
+    Task SendAsync(long userId, SecurityNotice notice, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Checks a code from the user's authenticator app (RFC 6238 TOTP) and accepts each code only once (RFC 6238 section 5.2,
+/// PCI-DSS 8.5.1: not susceptible to replay). A correct code that was already used, or is older than one already used, is refused.
+/// </summary>
+public interface IAuthenticatorVerifier
+{
+    Task<bool> VerifyAsync(long userId, string code, CancellationToken ct = default);
 }

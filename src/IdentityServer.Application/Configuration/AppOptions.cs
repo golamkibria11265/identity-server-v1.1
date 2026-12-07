@@ -59,6 +59,12 @@ public sealed class SecurityOptions
     /// </summary>
     public bool RequireAdminMfa { get; set; } = true;
 
+    /// <summary>
+    /// How many 30-second steps either side of "now" an authenticator code is accepted, to tolerate clock drift between the
+    /// phone and the server. 1 = about 90 seconds in total. Production refuses more than 2.
+    /// </summary>
+    [Range(0, 100)] public int TotpWindowSteps { get; set; } = 1;
+
     [Range(1, 10_000)] public int AuthRateLimitPerMinute { get; set; } = 30;
     [Range(1, 100_000)] public int GlobalRateLimitPerMinute { get; set; } = 600;
 }

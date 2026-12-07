@@ -24,6 +24,8 @@ public sealed class SecurityModel(
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     ISessionRevoker sessionRevoker,
+    IAuthenticatorVerifier authenticator,
+    ISecurityNotices notices,
     IAuditWriter audit,
     IOptions<SecurityOptions> security) : PageModel
 {
@@ -65,6 +67,20 @@ public sealed class SecurityModel(
         {
             return RedirectToPage(); // already on: never replace a working key from here
         }
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            await audit.WriteAsync("auth.login.locked", false, user.Id.ToString(), "while turning on two-step sign-in");
+            Error = "This account is temporarily locked. Try again later.";
+            await LoadAsync(user);
+            return Page();
+        }
+        // Re-authentication: a stolen browser session alone must not be able to attach someone else's authenticator to the account.
+        if (string.IsNullOrEmpty(Password) || !await userManager.CheckPasswordAsync(user, Password))
+        {
+            await RejectAsync(user, "auth.mfa.enable.failure", "bad password while turning on two-step sign-in", "The password is not correct.");
+            await LoadAsync(user);
+            return Page();
+        }
         if (!await VerifyAuthenticatorCodeAsync(user, Code))
         {
             await RejectAsync(user, "auth.mfa.failure", "bad code during self-service enrolment", "That code is not valid. Check the time on your phone and enter the current code.");
@@ -76,6 +92,7 @@ public sealed class SecurityModel(
         await userManager.ResetAccessFailedCountAsync(user);
         RecoveryCodes = (await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount) ?? []).ToList();
         await audit.WriteAsync("auth.mfa.enrolled", true, user.Id.ToString(), "self-service", actorOverride: user.Id.ToString());
+        await notices.SendAsync(user.Id, SecurityNotice.TwoFactorEnabled, HttpContext.RequestAborted);
         await KeepSessionAsync(user);
         await LoadAsync(user);
         return Page();
@@ -115,11 +132,13 @@ public sealed class SecurityModel(
         }
 
         await userManager.SetTwoFactorEnabledAsync(user, false);
+        user.LastTotpStep = null;                                           // a new key starts with a clean replay guard
         await userManager.ResetAuthenticatorKeyAsync(user);                 // the old app's codes stop working
         await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 0);  // and so do the old recovery codes
         await userManager.ResetAccessFailedCountAsync(user);
         await sessionRevoker.RevokeUserSessionsAsync(user.Id, HttpContext.RequestAborted); // a weaker account: applications sign in again
         await audit.WriteAsync("user.mfa.disabled", true, user.Id.ToString(), "self-service", actorOverride: user.Id.ToString());
+        await notices.SendAsync(user.Id, SecurityNotice.TwoFactorDisabled, HttpContext.RequestAborted);
         await KeepSessionAsync(user);
         Message = "Two-step sign-in is turned off.";
         await LoadAsync(user);
@@ -148,6 +167,7 @@ public sealed class SecurityModel(
         await userManager.ResetAccessFailedCountAsync(user);
         RecoveryCodes = (await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, RecoveryCodeCount) ?? []).ToList();
         await audit.WriteAsync("auth.mfa.recovery.regenerated", true, user.Id.ToString(), actorOverride: user.Id.ToString());
+        await notices.SendAsync(user.Id, SecurityNotice.RecoveryCodesRegenerated, HttpContext.RequestAborted);
         await KeepSessionAsync(user);
         await LoadAsync(user);
         return Page();
@@ -189,13 +209,9 @@ public sealed class SecurityModel(
         Password = string.Empty;
     }
 
-    private Task<bool> VerifyAuthenticatorCodeAsync(AspNetUser user, string input)
-    {
-        var digits = new string(input.Where(char.IsDigit).ToArray());
-        return digits.Length == 0
-            ? Task.FromResult(false)
-            : userManager.VerifyTwoFactorTokenAsync(user, userManager.Options.Tokens.AuthenticatorTokenProvider, digits);
-    }
+    /// <summary>A code from the app, accepted once (a replayed or already used code is refused).</summary>
+    private Task<bool> VerifyAuthenticatorCodeAsync(AspNetUser user, string input) =>
+        authenticator.VerifyAsync(user.Id, input, HttpContext.RequestAborted);
 
     private async Task<bool> VerifyAuthenticatorOrRecoveryCodeAsync(AspNetUser user, string input)
     {

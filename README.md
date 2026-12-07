@@ -53,7 +53,7 @@ secret or host name still contains one.
 | `Security:AllowedOrigins` | CORS allow-list for browser apps (empty = no cross-origin access). |
 | `Security:KnownProxies` / `KnownNetworks` | Trusted reverse proxies for `X-Forwarded-*`. |
 | `Security:SessionIdleMinutes` | Sign-in session (admin panel and SSO) ends after this many idle minutes; activity renews it. Default 15; Production refuses more (PCI-DSS 8.2.8). |
-| `Security:RequireAdminMfa` | Administrators sign in with an authenticator code. Default `true`; Production refuses `false` (PCI-DSS 8.4.2). |
+$&| `Security:TotpWindowSteps` | Clock-drift tolerance for authenticator codes, in 30-second steps either side of now. Default `1`; Production refuses more than `2`. Each code is accepted only once (replay guard). |
 | `AllowedHosts` | Public host name(s). |
 | `Database:MigrateOnStartup` | `true` only in dev/staging. Production: apply the generated `migrations.sql` (CI artifact). |
 
@@ -188,7 +188,9 @@ Review and apply `migrations.sql` with a privileged account during the release. 
 This service stores **personal data** (name, email, mobile number): restrict DB access, encrypt the volume/backups, keep it in an
 approved in-country environment, and define retention for `AuditLogs`. It stores **no card data**. Enforce MFA/IP allow-listing for admin access
 at the proxy or via the roadmap items below, rotate the signing certificate before expiry, and review the audit log regularly.
-Configure `IUserNotifier` with your SMS/email gateway for password-reset delivery (the default implementation delivers nothing and never logs tokens).
+Configure `IUserNotifier` with your SMS/email gateway for password-reset delivery and for two-step sign-in change notices (turned on, turned off, new recovery codes, reset by an administrator). The default implementation delivers nothing and never logs tokens or codes.
+
+**Two-step sign-in hardening.** Each authenticator code works once (RFC 6238 section 5.2). The authenticator key and the recovery codes are encrypted at rest with Data Protection (bound to the user), so a database backup alone does not reveal them; keys stored in plain text by earlier versions are encrypted at the next start. Turning it on needs the password and a code. **Back up the data-protection certificate and key ring**: without them the stored keys cannot be decrypted and every user must have two-step sign-in reset.
 
 ## Architecture (SOLID)
 

@@ -20,6 +20,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     private readonly string _databaseName = Guid.NewGuid().ToString();
 
+    /// <summary>Stands in for the SMS/email gateway: remembers every security notice, and can be told to fail.</summary>
+    public RecordingNotifier Notifier { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -30,6 +33,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Security:AuthRateLimitPerMinute", "10000");
         builder.UseSetting("Security:GlobalRateLimitPerMinute", "100000");
         builder.UseSetting("Security:MaxFailedAccessAttempts", "5");
+        builder.UseSetting("Security:TotpWindowSteps", "100"); // tests take a fresh (future) time step for every code: each code works once
         builder.UseSetting("TokenServer:AllowInsecureTransport", "true");
         builder.UseSetting("BootstrapSuperAdmin:Email", SuperAdminEmail);
         builder.UseSetting("BootstrapSuperAdmin:Mobile", SuperAdminMobile);
@@ -40,6 +44,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            services.RemoveAll<IUserNotifier>();
+            services.AddSingleton<IUserNotifier>(Notifier);
             services.RemoveAll<DbContextOptions<DotNetContext>>();
             services.RemoveAll<DbContextOptions>();
             services.AddDbContext<DotNetContext>(options =>
@@ -94,5 +100,24 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         }));
         Assert.True(result.Succeeded, result.Error?.Message + " " + string.Join(';', result.Error?.Details ?? []));
         return (result.Value!.Id, mobile, email);
+    }
+}
+
+public sealed class RecordingNotifier : IUserNotifier
+{
+    private readonly List<(long UserId, SecurityNotice Notice)> _notices = [];
+
+    /// <summary>When true the gateway throws, like an outage.</summary>
+    public volatile bool Fail;
+
+    public IReadOnlyList<(long UserId, SecurityNotice Notice)> Notices { get { lock (_notices) return _notices.ToList(); } }
+
+    public Task SendPasswordResetAsync(IdentityServer.Application.Contracts.UserDto user, string token, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task SendSecurityNoticeAsync(IdentityServer.Application.Contracts.UserDto user, SecurityNotice notice, CancellationToken ct = default)
+    {
+        if (Fail) throw new InvalidOperationException("SMS gateway is down");
+        lock (_notices) _notices.Add((user.Id, notice));
+        return Task.CompletedTask;
     }
 }

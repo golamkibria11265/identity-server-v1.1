@@ -13,6 +13,7 @@ internal sealed class UserCommandService(
     UserGovernance governance,
     ISessionRevoker sessionRevoker,
     IAuditWriter audit,
+    ISecurityNotices notices,
     IActorContext actor,
     TimeProvider clock) : IUserCommandService
 {
@@ -210,10 +211,12 @@ internal sealed class UserCommandService(
         }
 
         await userManager.SetTwoFactorEnabledAsync(user, false);
+        user.LastTotpStep = null;                                        // a new key starts with a clean replay guard
         await userManager.ResetAuthenticatorKeyAsync(user);              // the old app's codes stop working (also rotates the stamp)
         await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 0); // and so do the old recovery codes
         await sessionRevoker.RevokeUserSessionsAsync(user.Id, ct);
         await audit.WriteAsync("user.mfa.reset", true, user.Id.ToString(), ct: ct);
+        await notices.SendAsync(user.Id, SecurityNotice.TwoFactorResetByAdministrator, ct); // the owner must hear about it
         return Result.Ok();
     }
 

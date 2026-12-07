@@ -55,7 +55,7 @@ public partial class TwoFactorSelfServiceTests(ApiFactory factory) : IClassFixtu
     {
         var (html, token) = await GetPageAsync(browser);
         var key = KeyField().Match(html).Groups[1].Value;
-        var (status, result) = await PostAsync(browser, "Enable", token, ("Code", AuthHelpers.Totp(key)));
+        var (status, result) = await PostAsync(browser, "Enable", token, ("Password", ApiFactory.StrongPassword), ("Code", AuthHelpers.Totp(key)));
         Assert.Equal(HttpStatusCode.OK, status);
         var codes = RecoveryCode().Matches(result).Select(m => m.Groups[1].Value).ToList();
         return (key, codes);
@@ -92,7 +92,7 @@ public partial class TwoFactorSelfServiceTests(ApiFactory factory) : IClassFixtu
         var (html, token) = await GetPageAsync(browser);
         var key = KeyField().Match(html).Groups[1].Value;
 
-        var wrong = await PostAsync(browser, "Enable", token, ("Code", "000000"));
+        var wrong = await PostAsync(browser, "Enable", token, ("Password", ApiFactory.StrongPassword), ("Code", "000000"));
         Assert.Contains("not valid", wrong.Html);
         Assert.False(await TwoFactorEnabledAsync(id));
 

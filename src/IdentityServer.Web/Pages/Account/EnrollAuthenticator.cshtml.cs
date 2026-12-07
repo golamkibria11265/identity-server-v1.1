@@ -17,6 +17,8 @@ public sealed class EnrollAuthenticatorModel(
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     IAuditWriter audit,
+    IAuthenticatorVerifier authenticator,
+    ISecurityNotices notices,
     TimeProvider clock) : PageModel
 {
     [BindProperty] public string Code { get; set; } = string.Empty;
@@ -61,8 +63,7 @@ public sealed class EnrollAuthenticatorModel(
             return LocalRedirect(PendingMfa.NextUrl(PendingMfa.ChallengePage, returnUrl, Url));
         }
 
-        var code = new string(Code.Where(char.IsDigit).ToArray());
-        if (code.Length == 0 || !await userManager.VerifyTwoFactorTokenAsync(user, userManager.Options.Tokens.AuthenticatorTokenProvider, code))
+        if (!await authenticator.VerifyAsync(user.Id, Code, HttpContext.RequestAborted))
         {
             await userManager.AccessFailedAsync(user);
             await audit.WriteAsync("auth.mfa.failure", false, user.Id.ToString(), "bad code during enrolment");
@@ -78,6 +79,7 @@ public sealed class EnrollAuthenticatorModel(
         await userManager.ResetAccessFailedCountAsync(user);
         RecoveryCodes = (await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10) ?? []).ToList();
         await audit.WriteAsync("auth.mfa.enrolled", true, user.Id.ToString(), actorOverride: user.Id.ToString());
+        await notices.SendAsync(user.Id, SecurityNotice.TwoFactorEnabled, HttpContext.RequestAborted);
         await PendingMfa.CompleteAsync(HttpContext, signInManager, userManager, audit, clock, user, "pwd", "otp", "mfa");
         return Page();
     }

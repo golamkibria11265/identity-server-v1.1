@@ -2,6 +2,7 @@ using IdentityServer.Infrastructure.Persistence;
 using IdentityServer.Infrastructure.Persistence.Entities;
 using IdentityServer.Application.Configuration;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using IdentityServer.Infrastructure.Security;
@@ -96,6 +97,9 @@ internal static class PersistenceAndIdentityExtensions
             })
             .AddEntityFrameworkStores<DotNetContext>()
             .AddDefaultTokenProviders();
+
+        // Same store as before, but the authenticator key and the recovery codes are encrypted at rest.
+        services.Replace(ServiceDescriptor.Scoped<IUserStore<AspNetUser>, ProtectedUserStore>());
 
         services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromMinutes(30));
 
