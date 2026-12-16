@@ -23,6 +23,7 @@ public sealed class VerifyModel(
     IOpenIddictApplicationManager applications,
     IClientAccessPolicy clients,
     IUserPrincipalFactory principals,
+    IRolePermissionService rolePermissions,
     UserManager<AspNetUser> userManager) : PageModel
 {
     public string? UserCode { get; private set; }
@@ -86,9 +87,18 @@ public sealed class VerifyModel(
                 OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
+        // Same rule as the browser sign-in (RFC 6749 §3.3): the device gets what the user's roles allow, and when nothing the
+        // device asked for can be granted the request is denied instead of issuing tokens that carry nothing.
+        var requested = result.Principal!.GetScopes().ToList();
+        if (requested.Count > 0 && (await GrantableAsync(user, requested)).Count == 0)
+        {
+            return Forbid(new AuthenticationProperties { RedirectUri = "/connect/verify?denied=true" },
+                OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
         // The device gets its own grant: it carries when and how the user authenticated, but not this browser's session id,
         // so signing out of the browser does not silently disconnect the TV / terminal.
-        var principal = await principals.CreateAsync(user, result.Principal!.GetScopes(), UserSession.From(User) with { SessionId = null });
+        var principal = await principals.CreateAsync(user, requested, UserSession.From(User) with { SessionId = null });
         return SignIn(principal, new AuthenticationProperties { RedirectUri = "/connect/verify?done=true" },
             OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
@@ -98,7 +108,17 @@ public sealed class VerifyModel(
         var clientId = devicePrincipal.GetClaim(Claims.ClientId)!;
         var application = await applications.FindByClientIdAsync(clientId, HttpContext.RequestAborted);
         ClientName = application is null ? clientId : await applications.GetDisplayNameAsync(application, HttpContext.RequestAborted) ?? clientId;
-        RequestedScopes = devicePrincipal.GetScopes().ToList();
+        // Show what approving would really give this user: their roles may allow fewer scopes than the device asked for.
+        var requested = devicePrincipal.GetScopes().ToList();
+        var user = await userManager.GetUserAsync(User);
+        RequestedScopes = user is null ? requested : await GrantableAsync(user, requested);
+    }
+
+    private async Task<IReadOnlyList<string>> GrantableAsync(AspNetUser user, IReadOnlyList<string> requested)
+    {
+        var roles = (await userManager.GetRolesAsync(user)).ToList();
+        var allowed = await rolePermissions.AllowedScopesAsync(roles, HttpContext.RequestAborted);
+        return ScopeEntitlements.EffectiveUserScopes(requested, roles, allowed);
     }
 
     private IActionResult SignInFirst() =>

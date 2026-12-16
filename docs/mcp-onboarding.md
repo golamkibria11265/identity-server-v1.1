@@ -81,7 +81,7 @@ sign in and connect. It starts with **no tool access**: leave the tool scopes ou
 
 Open the application (Applications -> Edit, or `PUT /api/v1/clients/{clientId}` with the **full** scope list) and add the tool
 scopes, for example `mcp.crm:search`. A user then receives a tool scope only if their role allows it too (gate 2).
-Narrowing an application's scopes revokes that application's sessions immediately.
+Removing a scope from an application revokes only the sessions that were granted that scope; other users of the application stay signed in. Removing a grant type revokes every session of the application.
 
 ## 4. What the MCP server must do
 
@@ -159,8 +159,8 @@ Changes to a role apply at the user's **next refresh**; an access token already 
 
 - The `resource` request parameter (RFC 8707) is accepted but not enforced by the OpenIddict version in use; the audience comes
   from the scopes' resources. This is correct for MCP servers that validate `aud`, as above.
-- Removing a role permission takes effect at once for tokens this server validates: the access tokens of every user holding that
-  role are revoked, while their refresh tokens stay, so applications renew silently with the narrower scopes. A resource server
+- Removing a role permission takes effect at once for tokens this server validates: the access tokens of the members of that role who
+  held the scope (and have no other role granting it) are revoked, while their refresh tokens stay, so applications renew silently with the narrower scopes. A resource server
   that validates the JWT offline (JWKS only) cannot see a revocation until the token expires (`AccessTokenMinutes`, 10 by
   default); for instant effect there, it must introspect tokens or use a short lifetime. Adding a permission needs no revocation
   and appears at the next refresh.

@@ -12,7 +12,7 @@ smallest possible amount of custom code.**
 | Flows | Authorization code + PKCE (S256 only), client credentials, refresh token, device code. No password/implicit grant |
 | Client permissions | OpenIddict permissions, including `scp:<scope>` per client (`ClientRules.ApplyPermissions`) |
 | Enable/disable app | `Enabled` flag, checked on `/connect/token` and `/connect/authorize` (`IClientAccessPolicy`) |
-| Narrowing an app's scopes | Revokes that app's sessions immediately (`ClientCommandService.UpdateAsync`) |
+| Narrowing an app's scopes | Removing a scope revokes only the sessions that were granted it (access and refresh tokens); removing a grant type or endpoint revokes every session of the app (`ClientCommandService.UpdateAsync`) |
 | Role change | Rotates the security stamp, which rejects outstanding refresh tokens |
 | Scopes to token | `UserPrincipalFactory.CreateAsync` (called on code AND refresh) |
 | Audience | From scope -> resources mapping (`ResolveResourcesAsync`) |
@@ -47,8 +47,8 @@ resources), per-scope enabled flag, approval workflow, expiring grants.
 | Requirement | How |
 |---|---|
 | Application on/off | Existing `Enabled` flag |
-| Permission on/off per application | Add/remove the `scp:` permission on the client; removal revokes its sessions now |
-| Permission on/off per role | Add/remove a `RolePermission` row; applies at next token/refresh; bulk revoke optional |
+| Permission on/off per application | Add/remove the `scp:` permission on the client; removal revokes the sessions that hold that scope now |
+| Permission on/off per role | Add/remove a `RolePermission` row; applies at next token/refresh; removal also ends, at once, the access tokens of members who held the scope and are not covered by another of their roles |
 | MCP app starts with baseline only | `application_type = mcp` baseline = `openid`, `mcp:connect`. Tool scopes added later by an admin |
 | Checked when Claude uses a tool | MCP server validates JWT signature, `aud`, expiry, tool scope on each call |
 | Machine apps (agents, services) | `client_credentials`; scopes = client's allowed list only (no role step) |
@@ -107,7 +107,7 @@ Phase 3 is DONE (not committed): role permissions are applied to user tokens. Ru
   audience) in the application's allowed scopes for tool access.
 - Known OpenIddict 5.8 behavior: on refresh, the audience of the old token is carried over even when its scope was removed. The
   scope (the permission) is correctly removed, so resource servers MUST authorize on `scope`, not on `aud` alone.
-  Removing a permission does not revoke sessions; access tokens live at most 10 minutes (`TokenServer:AccessTokenMinutes`).
+  Removing a permission revokes the old access tokens of the members who held that scope (and have no other role granting it); a resource server that validates offline still sees them until they expire, at most 10 minutes (`TokenServer:AccessTokenMinutes`).
 
 Phase 2 is DONE (not committed): role permission service, `GET/PUT /api/v1/roles/{name}/permissions`, admin page `/admin/roles/permissions/{name}`, audit `role.permissions.update`. Custom roles already existed. The application scope grid is the existing client edit page.
 

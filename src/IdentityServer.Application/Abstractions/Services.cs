@@ -133,6 +133,19 @@ public interface ISessionRevoker
     /// </summary>
     Task RevokeUserAccessTokensAsync(long userId, CancellationToken ct = default);
 
+    /// <summary>
+    /// Like <see cref="RevokeUserAccessTokensAsync"/>, but only for the user's sign-ins that were granted one of <paramref name="scopes"/>.
+    /// A sign-in with no recorded grant (device flow) cannot be checked, so its access tokens are revoked to be safe.
+    /// </summary>
+    Task RevokeUserAccessTokensHoldingScopesAsync(long userId, IReadOnlyCollection<string> scopes, CancellationToken ct = default);
+
+    /// <summary>
+    /// Ends (access AND refresh tokens) only the sign-ins at this application that were granted one of <paramref name="scopes"/>;
+    /// other users of the same application, whatever their role, stay signed in. Tokens with no recorded grant (device flow, service
+    /// tokens) cannot be checked and are revoked to be safe.
+    /// </summary>
+    Task RevokeClientSessionsHoldingScopesAsync(string clientId, IReadOnlyCollection<string> scopes, CancellationToken ct = default);
+
     Task RevokeClientSessionsAsync(string clientId, CancellationToken ct = default);
 
     /// <summary>Revokes only the tokens the client obtained for itself (client_credentials), not its users' sessions.</summary>

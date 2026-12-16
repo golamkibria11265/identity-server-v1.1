@@ -33,6 +33,90 @@ internal sealed class OpenIddictSessionRevoker(
         }
     }
 
+    public async Task RevokeUserAccessTokensHoldingScopesAsync(long userId, IReadOnlyCollection<string> scopes, CancellationToken ct = default)
+    {
+        if (scopes.Count == 0)
+        {
+            return;
+        }
+        var subject = userId.ToString();
+
+        // Materialise the authorizations first: revoking while a database reader is open over the same set is not allowed.
+        var holding = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var authorization in authorizations.FindBySubjectAsync(subject, ct))
+        {
+            if (await HoldsAnyAsync(authorization, scopes, ct) && await authorizations.GetIdAsync(authorization, ct) is { } id)
+            {
+                holding.Add(id);
+            }
+        }
+
+        var accessTokens = new List<object>();
+        await foreach (var token in tokens.FindBySubjectAsync(subject, ct))
+        {
+            if (await tokens.GetTypeAsync(token, ct) != OpenIddictConstants.TokenTypeHints.AccessToken)
+            {
+                continue;
+            }
+            var authorizationId = await tokens.GetAuthorizationIdAsync(token, ct);
+            if (authorizationId is null || holding.Contains(authorizationId))
+            {
+                accessTokens.Add(token);
+            }
+        }
+        foreach (var token in accessTokens)
+        {
+            await tokens.TryRevokeAsync(token, ct);
+        }
+    }
+
+    public async Task RevokeClientSessionsHoldingScopesAsync(string clientId, IReadOnlyCollection<string> scopes, CancellationToken ct = default)
+    {
+        var application = await applications.FindByClientIdAsync(clientId, ct);
+        var id = application is null ? null : await applications.GetIdAsync(application, ct);
+        if (id is null || scopes.Count == 0)
+        {
+            return;
+        }
+
+        var holding = new List<object>();
+        var holdingIds = new HashSet<string>(StringComparer.Ordinal);
+        await foreach (var authorization in authorizations.FindByApplicationIdAsync(id, ct))
+        {
+            if (await HoldsAnyAsync(authorization, scopes, ct))
+            {
+                holding.Add(authorization);
+                if (await authorizations.GetIdAsync(authorization, ct) is { } authorizationId)
+                {
+                    holdingIds.Add(authorizationId);
+                }
+            }
+        }
+
+        var doomed = new List<object>();
+        await foreach (var token in tokens.FindByApplicationIdAsync(id, ct))
+        {
+            var authorizationId = await tokens.GetAuthorizationIdAsync(token, ct);
+            if (authorizationId is null || holdingIds.Contains(authorizationId))
+            {
+                doomed.Add(token);
+            }
+        }
+
+        foreach (var token in doomed)
+        {
+            await tokens.TryRevokeAsync(token, ct);
+        }
+        foreach (var authorization in holding)
+        {
+            await authorizations.TryRevokeAsync(authorization, ct);
+        }
+    }
+
+    /// <summary>A sign-in's grant records the scopes it was issued with (see BackchannelLogoutService.TrackAsync).</summary>
+    private async Task<bool> HoldsAnyAsync(object authorization, IReadOnlyCollection<string> scopes, CancellationToken ct) =>
+        (await authorizations.GetScopesAsync(authorization, ct)).Any(scopes.Contains);
+
     public async Task RevokeServiceTokensAsync(string clientId, CancellationToken ct = default)
     {
         var application = await applications.FindByClientIdAsync(clientId, ct);

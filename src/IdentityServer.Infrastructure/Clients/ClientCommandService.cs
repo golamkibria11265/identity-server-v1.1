@@ -119,12 +119,26 @@ internal sealed class ClientCommandService(
 
         // Removing a grant or scope must take effect now: otherwise existing refresh tokens keep minting tokens with
         // the old, wider scopes for days.
-        var narrowed = permissionsBefore.Except(descriptor.Permissions, StringComparer.Ordinal).Any();
-        if (narrowed)
+        // But a removed SCOPE only concerns the sign-ins that were granted it: other users of the same application (any role) who never
+        // held it stay signed in. Removing a grant type or endpoint changes how every session of the application works, so that
+        // still ends all of them.
+        var removed = permissionsBefore.Except(descriptor.Permissions, StringComparer.Ordinal).ToList();
+        var removedScopes = removed
+            .Where(p => p.StartsWith(OpenIddictConstants.Permissions.Prefixes.Scope, StringComparison.Ordinal))
+            .Select(p => p[OpenIddictConstants.Permissions.Prefixes.Scope.Length..])
+            .ToList();
+        string? note = null;
+        if (removed.Count > removedScopes.Count)
         {
             await sessionRevoker.RevokeClientSessionsAsync(clientId, ct);
+            note = "grant or endpoint permissions narrowed; all tokens revoked";
         }
-        await audit.WriteAsync("client.update", true, clientId, narrowed ? "permissions narrowed; tokens revoked" : null, ct: ct);
+        else if (removedScopes.Count > 0)
+        {
+            await sessionRevoker.RevokeClientSessionsHoldingScopesAsync(clientId, removedScopes, ct);
+            note = $"scopes removed [{string.Join(' ', removedScopes)}]; only sessions holding them revoked";
+        }
+        await audit.WriteAsync("client.update", true, clientId, note, ct: ct);
         return await queries.GetAsync(clientId, ct);
     }
 

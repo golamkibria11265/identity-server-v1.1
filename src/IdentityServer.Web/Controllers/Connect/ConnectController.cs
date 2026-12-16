@@ -29,6 +29,7 @@ public sealed class ConnectController(
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     IBackchannelLogout backchannelLogout,
+    IAuditWriter audit,
     TimeProvider clock) : ControllerBase
 {
     [HttpPost("~/" + ProtocolEndpoints.Token), IgnoreAntiforgeryToken, Produces("application/json")]
@@ -96,7 +97,23 @@ public sealed class ConnectController(
             return OAuthResults.Forbid(Errors.AccessDenied, "The user is no longer allowed to sign in.");
         }
 
-        var principal = await principals.CreateAsync(user, request.GetScopes(), session);
+        var requested = request.GetScopes().ToList();
+        var principal = await principals.CreateAsync(user, requested, session);
+
+        // RFC 6749 §3.3: granting fewer scopes than requested is allowed (the token response lists what was granted), but a request
+        // where nothing can be granted fails with invalid_scope instead of issuing a token that carries nothing.
+        var granted = principal.GetScopes().ToList();
+        if (granted.Count < requested.Count)
+        {
+            var dropped = string.Join(' ', requested.Except(granted));
+            if (granted.Count == 0)
+            {
+                await audit.WriteAsync("auth.scope.denied", false, request.ClientId, $"user={user.Id}; dropped=[{dropped}]", ct: ct);
+                return OAuthResults.Forbid(Errors.InvalidScope, "None of the requested scopes is allowed for this user.");
+            }
+            await audit.WriteAsync("auth.scope.narrowed", true, request.ClientId,
+                $"user={user.Id}; granted=[{string.Join(' ', granted)}]; dropped=[{dropped}]", ct: ct);
+        }
 
         // Remember that this browser session (sid) signed in to this application, so signing out can notify it (back-channel
         // logout) and revoke exactly this session's tokens. Codes and refresh tokens are linked to this authorization.

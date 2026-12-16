@@ -97,10 +97,26 @@ internal sealed class RolePermissionService(
                 // Taking a permission away must work at once, not when the old access tokens expire. Only access tokens are revoked:
                 // the holders' refresh tokens stay, and refreshing re-evaluates the scopes, so applications renew silently with the
                 // narrower set. (Adding a permission needs nothing: it appears at the next refresh.)
+                // Targeted: a member is only affected when they truly lost a scope (no other role of theirs still grants it) and only
+                // their sign-ins that were granted that scope end. The rest of the role keeps working.
+                var removedScopes = removed.Select(p => p.Scope).ToList();
                 var holders = await db.UserRoles.Where(ur => ur.RoleId == entity.Id).Select(ur => ur.UserId).ToListAsync(ct);
                 foreach (var userId in holders)
                 {
-                    await sessionRevoker.RevokeUserAccessTokensAsync(userId, ct);
+                    var roles = await (from ur in db.UserRoles
+                                       join r in db.Roles on ur.RoleId equals r.Id
+                                       where ur.UserId == userId
+                                       select r.Name!).ToListAsync(ct);
+                    if (roles.Contains(AppRoles.SuperAdmin, StringComparer.OrdinalIgnoreCase))
+                    {
+                        continue; // never limited by role permissions
+                    }
+                    var stillAllowed = await AllowedScopesAsync(roles, ct); // after the change above
+                    var lost = removedScopes.Where(s => !stillAllowed.Contains(s)).ToList();
+                    if (lost.Count > 0)
+                    {
+                        await sessionRevoker.RevokeUserAccessTokensHoldingScopesAsync(userId, lost, ct);
+                    }
                 }
             }
         }
