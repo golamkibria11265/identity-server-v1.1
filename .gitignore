@@ -370,3 +370,4 @@ secrets/
 *.key
 migrations.sql
 /src/IdentityServer.Web/appsettings.Production.json
+/src/IdentityServer.Web/appsettings.Production.json
