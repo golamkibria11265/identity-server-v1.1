@@ -1,0 +1,33 @@
+@page "/connect/consent"
+@model ConsentModel
+@{
+    ViewData["Title"] = "Approve access";
+    ViewData["Bare"] = true;
+}
+
+<div class="card login">
+@if (Model.ClientName is not null)
+{
+    <h1>Allow access?</h1>
+    <p class="lead"><strong>@Model.ClientName</strong> wants to act on your behalf and receive:</p>
+    <ul class="scopes">
+        @foreach (var permission in Model.Permissions)
+        {
+            <li><strong>@permission.Title</strong>@if (permission.Description is not null) { <div class="hint">@permission.Description</div> }<div class="hint"><code>@permission.Name</code></div></li>
+        }
+    </ul>
+    <p class="lead">Only continue if you started this from <strong>@Model.ClientName</strong> and you trust it. You can withdraw access later.</p>
+    <form method="post">
+        <input type="hidden" name="Ticket" value="@Model.Ticket" />
+        <div class="form-actions">
+            <button class="btn primary block" type="submit" name="decision" value="allow">Allow</button>
+            <button class="btn block" type="submit" name="decision" value="deny">Deny</button>
+        </div>
+    </form>
+}
+else
+{
+    <h1>Approve access</h1>
+    <div class="errors" role="alert">@(Model.Error ?? "This approval request is not valid or has expired.")</div>
+}
+</div>

@@ -29,6 +29,9 @@ public sealed class ConnectController(
     UserManager<AspNetUser> userManager,
     SignInManager<AspNetUser> signInManager,
     IBackchannelLogout backchannelLogout,
+    IConsentStore consent,
+    IScopeQueryService scopeQueries,
+    ConsentTickets consentTickets,
     IAuditWriter audit,
     TimeProvider clock) : ControllerBase
 {
@@ -62,32 +65,20 @@ public sealed class ConnectController(
         var authentication = await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme);
         var session = UserSession.From(authentication.Principal);
         var needsLogin = !authentication.Succeeded
-                         || request.HasPrompt(Prompts.Login)
+                         || request.HasPromptValue(PromptValues.Login)
                          || IsOlderThanMaxAge(request, session.AuthenticatedAt);
 
         if (needsLogin)
         {
-            if (request.HasPrompt(Prompts.None))
+            if (request.HasPromptValue(PromptValues.None))
             {
                 return OAuthResults.Forbid(Errors.LoginRequired, "The user is not logged in.");
             }
 
             // Strip prompt=login before bouncing so the user is not sent to the login page forever.
-            var remainingPrompts = string.Join(" ", request.GetPrompts().Remove(Prompts.Login));
-            var parameters = (Request.HasFormContentType
-                    ? Request.Form.Where(p => p.Key != Parameters.Prompt)
-                    : Request.Query.Where(p => p.Key != Parameters.Prompt)).ToList();
-            if (remainingPrompts.Length > 0)
-            {
-                parameters.Add(KeyValuePair.Create(Parameters.Prompt, new StringValues(remainingPrompts)));
-            }
-
             return Challenge(
                 authenticationSchemes: [IdentityConstants.ApplicationScheme],
-                properties: new AuthenticationProperties
-                {
-                    RedirectUri = Request.PathBase + Request.Path + QueryString.Create(parameters)
-                });
+                properties: new AuthenticationProperties { RedirectUri = AuthorizeUrlWithout(request, PromptValues.Login) });
         }
 
         var user = await userManager.GetUserAsync(authentication.Principal!);
@@ -103,6 +94,10 @@ public sealed class ConnectController(
         // RFC 6749 §3.3: granting fewer scopes than requested is allowed (the token response lists what was granted), but a request
         // where nothing can be granted fails with invalid_scope instead of issuing a token that carries nothing.
         var granted = principal.GetScopes().ToList();
+        if (!ResourceIndicators.AreAllowed(request, await scopeQueries.ResolveResourcesAsync(granted, ct)))
+        {
+            return OAuthResults.Forbid(Errors.InvalidTarget, ResourceIndicators.Description);
+        }
         if (granted.Count < requested.Count)
         {
             var dropped = string.Join(' ', requested.Except(granted));
@@ -113,6 +108,20 @@ public sealed class ConnectController(
             }
             await audit.WriteAsync("auth.scope.narrowed", true, request.ClientId,
                 $"user={user.Id}; granted=[{string.Join(' ', granted)}]; dropped=[{dropped}]", ct: ct);
+        }
+
+        // Third-party applications: the user must approve what the application receives, once. prompt=consent asks again.
+        // The consent page returns here (with prompt=consent removed, or it would ask forever).
+        if (await consent.IsRequiredAsync(request.ClientId!, ct)
+            && (request.HasPromptValue(PromptValues.Consent) || !await consent.HasConsentAsync(request.ClientId!, user.Id.ToString(), granted, ct)))
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return OAuthResults.Forbid(Errors.ConsentRequired, "The user has not approved this application.");
+            }
+            var ticket = consentTickets.Protect(new ConsentTicketData(
+                request.ClientId!, user.Id.ToString(), granted, request.RedirectUri, request.State, AuthorizeUrlWithout(request, PromptValues.Consent)));
+            return Redirect("/connect/consent?ticket=" + Uri.EscapeDataString(ticket));
         }
 
         // Remember that this browser session (sid) signed in to this application, so signing out can notify it (back-channel
@@ -178,6 +187,20 @@ public sealed class ConnectController(
             claims[Claims.Role] = await userManager.GetRolesAsync(user);
         }
         return Ok(claims);
+    }
+
+    /// <summary>This authorization request as a local URL, with one prompt value removed so a round trip through sign-in or consent cannot loop.</summary>
+    private string AuthorizeUrlWithout(OpenIddictRequest request, string prompt)
+    {
+        var remaining = string.Join(" ", request.GetPromptValues().Remove(prompt));
+        var parameters = (Request.HasFormContentType
+                ? Request.Form.Where(p => p.Key != Parameters.Prompt)
+                : Request.Query.Where(p => p.Key != Parameters.Prompt)).ToList();
+        if (remaining.Length > 0)
+        {
+            parameters.Add(KeyValuePair.Create(Parameters.Prompt, new StringValues(remaining)));
+        }
+        return Request.PathBase + Request.Path + QueryString.Create(parameters);
     }
 
     private OpenIddictRequest GetRequest() =>

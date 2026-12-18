@@ -25,12 +25,13 @@ public static class OpenIddictExtensions
                 // RFC 8414). Signing keys are published at /.well-known/jwks (OpenIddict default).
                 options.SetAuthorizationEndpointUris(ProtocolEndpoints.Authorize)   // RFC 6749 §3.1
                        .SetTokenEndpointUris(ProtocolEndpoints.Token)               // RFC 6749 §3.2
-                       .SetUserinfoEndpointUris(ProtocolEndpoints.UserInfo)         // OIDC Core §5.3
-                       .SetLogoutEndpointUris(ProtocolEndpoints.EndSession)         // OIDC RP-Initiated Logout 1.0
+                       .SetUserInfoEndpointUris(ProtocolEndpoints.UserInfo)         // OIDC Core §5.3
+                       .SetEndSessionEndpointUris(ProtocolEndpoints.EndSession)         // OIDC RP-Initiated Logout 1.0
                        .SetIntrospectionEndpointUris(ProtocolEndpoints.Introspect)  // RFC 7662
                        .SetRevocationEndpointUris(ProtocolEndpoints.Revocation)     // RFC 7009
-                       .SetDeviceEndpointUris(ProtocolEndpoints.Device)             // RFC 8628 §3.1
-                       .SetVerificationEndpointUris(ProtocolEndpoints.Verification); // RFC 8628 §3.3
+                       .SetPushedAuthorizationEndpointUris(ProtocolEndpoints.PushedAuthorization) // RFC 9126 PAR
+                       .SetDeviceAuthorizationEndpointUris(ProtocolEndpoints.Device)             // RFC 8628 §3.1
+                       .SetEndUserVerificationEndpointUris(ProtocolEndpoints.Verification); // RFC 8628 §3.3
 
                 if (!string.IsNullOrWhiteSpace(token.Issuer))
                 {
@@ -42,7 +43,7 @@ public static class OpenIddictExtensions
                 options.AllowAuthorizationCodeFlow().RequireProofKeyForCodeExchange();
                 options.AllowClientCredentialsFlow();
                 options.AllowRefreshTokenFlow();
-                options.AllowDeviceCodeFlow();
+                options.AllowDeviceAuthorizationFlow();
                 // PKCE "plain" offers no protection against an intercepted request (RFC 9700 §2.1.1): S256 only.
                 options.Configure(o => o.CodeChallengeMethods.Remove(OpenIddictConstants.CodeChallengeMethods.Plain));
 
@@ -58,6 +59,13 @@ public static class OpenIddictExtensions
                 options.SetIdentityTokenLifetime(TimeSpan.FromMinutes(token.IdentityTokenMinutes));
                 options.SetRefreshTokenLifetime(TimeSpan.FromDays(token.RefreshTokenDays));
                 options.SetAuthorizationCodeLifetime(TimeSpan.FromMinutes(token.AuthorizationCodeMinutes));
+                options.SetRefreshTokenReuseLeeway(TimeSpan.FromSeconds(token.RefreshTokenReuseLeewaySeconds));
+
+                // OpenIddict 6+ only accepts a "resource" (RFC 8707) that was registered in code and that the client holds an "rsrc:" permission for.
+                // Here the resources live on the scopes in the database, so those two built-in checks are replaced by one of our own
+                // (ResourceIndicators): a requested resource must belong to a scope that is actually granted.
+                options.DisableResourceValidation();
+                options.IgnoreResourcePermissions();
 
                 ConfigureKeys(options, services, token, env, configuration.GetValue<bool>(SelfSignedCertificates.GenerateSetting));
                 AddDiscoveryMetadata(options);
@@ -68,9 +76,9 @@ public static class OpenIddictExtensions
                 var aspNetCore = options.UseAspNetCore()
                     .EnableTokenEndpointPassthrough()
                     .EnableAuthorizationEndpointPassthrough()
-                    .EnableLogoutEndpointPassthrough()
-                    .EnableUserinfoEndpointPassthrough()
-                    .EnableVerificationEndpointPassthrough(); // the user-code page (Pages/Connect/Verify)
+                    .EnableEndSessionEndpointPassthrough()
+                    .EnableUserInfoEndpointPassthrough()
+                    .EnableEndUserVerificationEndpointPassthrough(); // the user-code page (Pages/Connect/Verify)
                 if (token.AllowInsecureTransport)
                 {
                     aspNetCore.DisableTransportSecurityRequirement();

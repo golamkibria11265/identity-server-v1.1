@@ -26,7 +26,7 @@ internal sealed class OpenIddictSessionRevoker(
     {
         await foreach (var token in tokens.FindBySubjectAsync(userId.ToString(), ct))
         {
-            if (await tokens.GetTypeAsync(token, ct) == OpenIddictConstants.TokenTypeHints.AccessToken)
+            if (IsAccessToken(await tokens.GetTypeAsync(token, ct)))
             {
                 await tokens.TryRevokeAsync(token, ct);
             }
@@ -54,7 +54,7 @@ internal sealed class OpenIddictSessionRevoker(
         var accessTokens = new List<object>();
         await foreach (var token in tokens.FindBySubjectAsync(subject, ct))
         {
-            if (await tokens.GetTypeAsync(token, ct) != OpenIddictConstants.TokenTypeHints.AccessToken)
+            if (!IsAccessToken(await tokens.GetTypeAsync(token, ct)))
             {
                 continue;
             }
@@ -113,6 +113,13 @@ internal sealed class OpenIddictSessionRevoker(
         }
     }
 
+    /// <summary>
+    /// OpenIddict 6+ stores the token type as an IANA URN; rows written by 5.x hold the bare hint. A database upgraded in place
+    /// contains both, so both must be recognised or old access tokens would escape revocation.
+    /// </summary>
+    internal static bool IsAccessToken(string? type) =>
+        type is OpenIddictConstants.TokenTypeIdentifiers.AccessToken or OpenIddictConstants.TokenTypeHints.AccessToken;
+
     /// <summary>A sign-in's grant records the scopes it was issued with (see BackchannelLogoutService.TrackAsync).</summary>
     private async Task<bool> HoldsAnyAsync(object authorization, IReadOnlyCollection<string> scopes, CancellationToken ct) =>
         (await authorizations.GetScopesAsync(authorization, ct)).Any(scopes.Contains);
@@ -126,7 +133,7 @@ internal sealed class OpenIddictSessionRevoker(
             return;
         }
         // A service token's subject is the client id itself.
-        await foreach (var token in tokens.FindAsync(subject: clientId, client: id, ct))
+        await foreach (var token in tokens.FindAsync(subject: clientId, client: id, status: null, type: null, ct))
         {
             await tokens.TryRevokeAsync(token, ct);
         }

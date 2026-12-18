@@ -68,6 +68,8 @@ public static class ProtocolEndpoints
     public const string Device = "connect/device";
     /// <summary>RFC 8628 §3.3 verification URI (the user enters the code here, in any browser).</summary>
     public const string Verification = "connect/verify";
+    /// <summary>RFC 9126 pushed authorization requests: the client posts the authorization request here and receives a request_uri.</summary>
+    public const string PushedAuthorization = "connect/par";
 }
 
 public static class AppPolicies

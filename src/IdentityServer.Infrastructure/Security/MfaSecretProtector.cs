@@ -4,8 +4,8 @@ namespace IdentityServer.Infrastructure.Security;
 
 /// <summary>
 /// Encrypts the two secrets behind two-step sign-in (the authenticator key and the recovery codes) with ASP.NET Data Protection.
-/// The key ring lives in the database but is itself encrypted by the data-protection certificate
-/// (Security:DataProtectionCertificatePath), so a stolen database or backup does not reveal anyone's second factor. The protector
+/// The key ring lives in the database (not encrypted by a certificate), so keep database backups protected: anyone who can read the key ring
+/// and the stored values can decrypt a second factor. The protector
 /// is bound to the user id, so a ciphertext copied from one account to another does not decrypt. A value without the prefix is a
 /// legacy plain-text value: still readable until <c>MfaSecretUpgradeSeeder</c> encrypts it at the next start.
 /// </summary>

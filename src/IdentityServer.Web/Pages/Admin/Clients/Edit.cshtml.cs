@@ -23,6 +23,11 @@ public sealed class EditModel(
         public List<string> Scopes { get; set; } = [];
         public bool AllowIntrospection { get; set; }
         public string? BackchannelLogoutUri { get; set; }
+        public string AuthenticationMethod { get; set; } = ClientAuthMethod.ClientSecret;
+        public string? JsonWebKeySet { get; set; }
+        public bool RequirePushedAuthorization { get; set; }
+        public int? AccessTokenLifetimeSeconds { get; set; }
+        public bool RequireConsent { get; set; }
     }
 
     [BindProperty] public ClientForm Input { get; set; } = new();
@@ -64,7 +69,11 @@ public sealed class EditModel(
         GrantTypes = c.GrantTypes.ToList(),
         Scopes = c.Scopes.ToList(),
         AllowIntrospection = c.AllowIntrospection,
-        BackchannelLogoutUri = c.BackchannelLogoutUri
+        BackchannelLogoutUri = c.BackchannelLogoutUri,
+        AuthenticationMethod = c.AuthenticationMethod,
+        RequirePushedAuthorization = c.RequirePushedAuthorization,
+        AccessTokenLifetimeSeconds = c.AccessTokenLifetimeSeconds,
+        RequireConsent = c.RequireConsent
     };
 
     public async Task<IActionResult> OnPostSaveAsync(string? clientId, CancellationToken ct)
@@ -83,7 +92,12 @@ public sealed class EditModel(
                 GrantTypes = Input.GrantTypes,
                 Scopes = Input.Scopes,
                 AllowIntrospection = Input.AllowIntrospection,
-                BackchannelLogoutUri = Input.BackchannelLogoutUri
+                BackchannelLogoutUri = Input.BackchannelLogoutUri,
+                AuthenticationMethod = Input.ClientType == ClientKind.Public ? null : Input.AuthenticationMethod,
+                JsonWebKeySet = string.IsNullOrWhiteSpace(Input.JsonWebKeySet) ? null : Input.JsonWebKeySet,
+                RequirePushedAuthorization = Input.RequirePushedAuthorization,
+                AccessTokenLifetimeSeconds = Input.AccessTokenLifetimeSeconds,
+                RequireConsent = Input.RequireConsent
             }, ct);
 
             if (!created.Succeeded)
@@ -107,7 +121,11 @@ public sealed class EditModel(
             GrantTypes = Input.GrantTypes,
             Scopes = Input.Scopes,
             AllowIntrospection = Input.AllowIntrospection,
-            BackchannelLogoutUri = Input.BackchannelLogoutUri
+            BackchannelLogoutUri = Input.BackchannelLogoutUri,
+            JsonWebKeySet = string.IsNullOrWhiteSpace(Input.JsonWebKeySet) ? null : Input.JsonWebKeySet,
+            RequirePushedAuthorization = Input.RequirePushedAuthorization,
+            AccessTokenLifetimeSeconds = Input.AccessTokenLifetimeSeconds ?? 0,
+            RequireConsent = Input.RequireConsent
         }, ct);
 
         if (!updated.Succeeded)

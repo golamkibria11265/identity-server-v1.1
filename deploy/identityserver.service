@@ -8,6 +8,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/identity-server
+# Creates the certificate folder before the sandbox starts (the "+" runs this one line with full rights), so the app can generate
+# wwwroot/certs/signing.pfx and dataprotection.pfx on first start even though /opt is read-only for the service.
+ExecStartPre=+/usr/bin/install -d -m 770 -o root -g identityserver /opt/identity-server/wwwroot/certs
 ExecStart=/usr/bin/dotnet /opt/identity-server/IdentityServerApi.dll --environment Production
 User=identityserver
 Group=identityserver
@@ -27,7 +30,7 @@ RestrictSUIDSGID=true
 # ProtectSystem=strict makes everything read-only except these. /etc/identityserver must be writable once, so the app can
 # create the signing / data-protection certificates on first start (Security:GenerateMissingCertificates).
 # After they exist and are backed up you may switch that setting to false and use ReadOnlyPaths=/etc/identityserver instead.
-ReadWritePaths=/etc/identityserver
+ReadWritePaths=/etc/identityserver -/opt/identity-server/wwwroot/certs
 
 [Install]
 WantedBy=multi-user.target

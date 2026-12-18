@@ -14,6 +14,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi.Models;
 using OpenIddict.Validation.AspNetCore;
+using IdentityServer.Web.RateLimiting;
+using StackExchange.Redis;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 namespace IdentityServer.Web.Extensions;
 
@@ -116,11 +121,16 @@ public static class WebExtensions
             }
         });
 
-        AddRateLimiting(services, security);
+        AddRateLimiting(services, security, configuration.GetOptions<RedisOptions>(RedisOptions.Section));
+        AddTelemetry(services, configuration.GetOptions<TelemetryOptions>(TelemetryOptions.Section));
 
-        services.AddHealthChecks()
+        var health = services.AddHealthChecks()
             .AddDbContextCheck<DotNetContext>("database", tags: ["ready"])
             .AddCheck<SigningCertificateHealthCheck>("signing-certificate", tags: ["ready"]);
+        if (!string.IsNullOrWhiteSpace(configuration.GetOptions<RedisOptions>(RedisOptions.Section).ConnectionString))
+        {
+            health.AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
+        }
 
         services.AddEndpointsApiExplorer();
         services.AddSwaggerGen(options =>
@@ -142,13 +152,31 @@ public static class WebExtensions
         return services;
     }
 
-    private static void AddRateLimiting(IServiceCollection services, SecurityOptions security)
+    private static void AddRateLimiting(IServiceCollection services, SecurityOptions security, RedisOptions redis)
     {
+        var shared = !string.IsNullOrWhiteSpace(redis.ConnectionString);
+        if (shared)
+        {
+            // Connects in the background and keeps retrying: the server starts and serves even while Redis is down
+            // (the limiters then count per instance, see RedisFixedWindowRateLimiter).
+            services.AddSingleton<IConnectionMultiplexer>(_ =>
+            {
+                var options = ConfigurationOptions.Parse(redis.ConnectionString!);
+                options.AbortOnConnectFail = false;
+                options.ConnectTimeout = 2_000;
+                options.SyncTimeout = 500;
+                options.AsyncTimeout = 500;
+                return ConnectionMultiplexer.Connect(options);
+            });
+        }
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = async (context, ct) =>
             {
+                var policy = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName ?? "global";
+                IdentityMetrics.RateLimitRejections.Add(1, new KeyValuePair<string, object?>("policy", policy));
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
                     context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
@@ -163,24 +191,56 @@ public static class WebExtensions
 
             static string Client(HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
+            static RateLimiter SharedLimiter(HttpContext context, RedisOptions redis, string policy, string key, int permits) =>
+                new RedisFixedWindowRateLimiter(
+                    context.RequestServices.GetRequiredService<IConnectionMultiplexer>(), redis.KeyPrefix, policy, key, permits, TimeSpan.FromMinutes(1),
+                    context.RequestServices.GetRequiredService<TimeProvider>(),
+                    context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger<RedisFixedWindowRateLimiter>());
+
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                context.Request.Path.StartsWithSegments("/health")
-                    ? RateLimitPartition.GetNoLimiter("health")
+            {
+                if (context.Request.Path.StartsWithSegments("/health"))
+                {
+                    return RateLimitPartition.GetNoLimiter("health");
+                }
+                return shared
+                    ? RateLimitPartition.Get(Client(context), key => SharedLimiter(context, redis, "global", key, security.GlobalRateLimitPerMinute))
                     : RateLimitPartition.GetFixedWindowLimiter(Client(context), _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = security.GlobalRateLimitPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0
-                    }));
+                    });
+            });
 
             // Credential-handling endpoints (token, authorize, login, password reset) get a much tighter budget.
-            options.AddPolicy(AppPolicies.AuthRateLimit, context =>
-                RateLimitPartition.GetFixedWindowLimiter("auth:" + Client(context), _ => new FixedWindowRateLimiterOptions
+            options.AddPolicy(AppPolicies.AuthRateLimit, context => shared
+                ? RateLimitPartition.Get("auth:" + Client(context), key => SharedLimiter(context, redis, "auth", key, security.AuthRateLimitPerMinute))
+                : RateLimitPartition.GetFixedWindowLimiter("auth:" + Client(context), _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = security.AuthRateLimitPerMinute,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0
                 }));
         });
+    }
+
+    /// <summary>Exports traces and metrics over OTLP when an endpoint is configured; otherwise nothing is added.</summary>
+    private static void AddTelemetry(IServiceCollection services, TelemetryOptions telemetry)
+    {
+        if (string.IsNullOrWhiteSpace(telemetry.OtlpEndpoint))
+        {
+            return;
+        }
+        var endpoint = new Uri(telemetry.OtlpEndpoint);
+        services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService(telemetry.ServiceName))
+            .WithTracing(tracing => tracing
+                .AddAspNetCoreInstrumentation(o => o.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
+                .AddOtlpExporter(o => o.Endpoint = endpoint))
+            .WithMetrics(metrics => metrics
+                .AddAspNetCoreInstrumentation()
+                .AddMeter(IdentityMetrics.MeterName)
+                .AddOtlpExporter(o => o.Endpoint = endpoint));
     }
 }

@@ -40,6 +40,16 @@ internal sealed class ClientCommandService(
         {
             return ResultErrors.Validation("The client definition is invalid.", [backchannelProblem]);
         }
+        var method = clientType == ClientKind.Public
+            ? ClientAuthMethod.None
+            : string.IsNullOrWhiteSpace(request.AuthenticationMethod) ? ClientAuthMethod.ClientSecret : request.AuthenticationMethod.Trim().ToLowerInvariant();
+        var profileProblems = ClientRules.SecurityProfileProblems(
+            clientType, request.AuthenticationMethod, request.JsonWebKeySet, request.ClientSecret is not null,
+            request.AccessTokenLifetimeSeconds, request.RequirePushedAuthorization, grants, request.RequireConsent).ToList();
+        if (profileProblems.Count > 0)
+        {
+            return ResultErrors.Validation("The client definition is invalid.", profileProblems);
+        }
         if (await manager.FindByClientIdAsync(request.ClientId, ct) is not null)
         {
             return ResultErrors.Conflict("A client with this ClientId already exists.");
@@ -57,9 +67,11 @@ internal sealed class ClientCommandService(
         ClientRules.ApplyPermissions(descriptor, grants, scopeNames, request.AllowIntrospection);
         ClientRules.ApplyBackchannelLogoutUri(descriptor, request.BackchannelLogoutUri);
         ClientRules.ApplyApplicationType(descriptor, applicationType);
+        ClientRules.ApplySecurityProfile(descriptor, method, string.IsNullOrWhiteSpace(request.JsonWebKeySet) ? null : request.JsonWebKeySet,
+            request.RequirePushedAuthorization, request.AccessTokenLifetimeSeconds, request.RequireConsent);
 
         string? generatedSecret = null;
-        if (clientType == ClientKind.Confidential)
+        if (clientType == ClientKind.Confidential && method == ClientAuthMethod.ClientSecret)
         {
             generatedSecret = request.ClientSecret is null ? NewSecret() : null;
             descriptor.ClientSecret = request.ClientSecret ?? generatedSecret;
@@ -105,6 +117,27 @@ internal sealed class ClientCommandService(
             return ResultErrors.Validation("The client definition is invalid.", [backchannelProblem]);
         }
 
+        // Security options: omitted values keep what is stored.
+        var currentMethod = descriptor.ClientType == ClientKind.Public ? ClientAuthMethod.None
+            : descriptor.Properties.TryGetValue(ClientProperties.AuthenticationMethod, out var storedMethod) && storedMethod.ValueKind == JsonValueKind.String
+                ? storedMethod.GetString()! : ClientAuthMethod.ClientSecret;
+        var requirePar = request.RequirePushedAuthorization ?? descriptor.Requirements.Contains(Requirements.Features.PushedAuthorizationRequests);
+        int? lifetime = request.AccessTokenLifetimeSeconds is { } asked
+            ? (asked == 0 ? null : asked)
+            : CurrentAccessTokenSeconds(descriptor);
+        var requireConsent = request.RequireConsent ?? descriptor.ConsentType == ConsentTypes.Explicit;
+        var newKeys = string.IsNullOrWhiteSpace(request.JsonWebKeySet) ? null : request.JsonWebKeySet;
+        var profileProblems = ClientRules.SecurityProfileProblems(
+            descriptor.ClientType ?? ClientKind.Confidential, currentMethod, newKeys, secretSupplied: false, lifetime, requirePar, grants, requireConsent).ToList();
+        if (currentMethod == ClientAuthMethod.PrivateKeyJwt && descriptor.JsonWebKeySet is null && newKeys is null)
+        {
+            profileProblems.Add("A private_key_jwt client must keep a key set.");
+        }
+        if (profileProblems.Count > 0)
+        {
+            return ResultErrors.Validation("The client definition is invalid.", profileProblems);
+        }
+
         var permissionsBefore = descriptor.Permissions.ToHashSet(StringComparer.Ordinal);
         descriptor.DisplayName = request.DisplayName.Trim();
         descriptor.RedirectUris.Clear();
@@ -114,6 +147,7 @@ internal sealed class ClientCommandService(
         ClientRules.ApplyPermissions(descriptor, grants, scopeNames, request.AllowIntrospection);
         ClientRules.ApplyBackchannelLogoutUri(descriptor, request.BackchannelLogoutUri);
         ClientRules.ApplyApplicationType(descriptor, applicationType);
+        ClientRules.ApplySecurityProfile(descriptor, currentMethod!, newKeys, requirePar, lifetime, requireConsent);
 
         await manager.UpdateAsync(application, descriptor, ct);
 
@@ -152,6 +186,11 @@ internal sealed class ClientCommandService(
         if (await manager.HasClientTypeAsync(application, ClientKind.Public, ct))
         {
             return ResultErrors.Validation("Public clients do not have a secret.");
+        }
+        if ((await manager.GetPropertiesAsync(application, ct)).TryGetValue(ClientProperties.AuthenticationMethod, out var method)
+            && method.ValueKind == JsonValueKind.String && method.GetString() == ClientAuthMethod.PrivateKeyJwt)
+        {
+            return ResultErrors.Validation("This client authenticates with a key pair and has no secret. Replace its key set with an update instead.");
         }
 
         var descriptor = new OpenIddictApplicationDescriptor();
@@ -206,6 +245,12 @@ internal sealed class ClientCommandService(
         await audit.WriteAsync("client.delete", true, clientId, ct: ct);
         return Result.Ok();
     }
+
+    internal static int? CurrentAccessTokenSeconds(OpenIddictApplicationDescriptor descriptor) =>
+        descriptor.Settings.TryGetValue(Settings.TokenLifetimes.AccessToken, out var value)
+        && TimeSpan.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var span)
+            ? (int)span.TotalSeconds
+            : null;
 
     private async Task<IReadOnlySet<string>> KnownScopesAsync(CancellationToken ct)
     {

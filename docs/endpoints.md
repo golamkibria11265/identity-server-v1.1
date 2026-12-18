@@ -73,6 +73,8 @@ Every path below is advertised by the discovery document, so client libraries on
 | `GET/POST /connect/verify` | (`verification_uri`) | user session | The user, on any browser | Enter the code shown on the device, review the app and permissions, **Allow** or **Deny**. |
 | `POST /connect/introspect` | `introspection_endpoint` | client auth (client must be allowed) | Resource APIs that cannot validate JWTs themselves | Ask the server whether a token is active and what it contains. |
 | `POST /connect/revocation` | `revocation_endpoint` | client auth | Apps | Revoke a refresh/access token (e.g. on sign-out). |
+| `POST /connect/par` | `pushed_authorization_request_endpoint` | client auth | Applications that want their sign-in request kept out of the browser | **Pushed Authorization Requests** (RFC 9126): the app posts the authorization parameters here and starts sign-in with the returned `request_uri`. Optional per application; can be made mandatory (`requirePushedAuthorization`). |
+| `GET/POST /connect/consent` | - | user session + sealed ticket | The user | Approval screen for **third-party** applications (`requireConsent`): shows who asks for which permissions; **Allow** is remembered per user and application, **Deny** returns `access_denied`. Reached only from `/connect/authorize`. `prompt=consent` asks again, `prompt=none` answers `consent_required`. |
 
 ### Token endpoint grants
 
@@ -142,7 +144,7 @@ Why the scope is always required: every user access token carries the user's rol
 |---|---|
 | `GET /api/v1/clients`, `GET /api/v1/clients/{clientId}` | Inventory of registered applications. Never returns secrets. |
 | `POST /api/v1/clients` | Register an application programmatically. Response contains the generated secret **once**. |
-| `PUT /api/v1/clients/{clientId}` | Change redirect URIs, grants, scopes, the optional `backchannelLogoutUri` (https) and `applicationType` (`web`, `spa`, `mobile`, `mcp`, `agent`, `service`, `device`; omitted on update keeps the current type). Registering an `mcp` application adds the baseline scopes `openid` and `mcp:connect` automatically. |
+| `PUT /api/v1/clients/{clientId}` | Security options (all optional, defaults keep today's behaviour): `authenticationMethod` (`client_secret`, `private_key_jwt` with a public `jsonWebKeySet`, or `none`), `requirePushedAuthorization`, `accessTokenLifetimeSeconds` (shorter-lived tokens for sensitive applications; `0` resets), `requireConsent`. Also: Change redirect URIs, grants, scopes, the optional `backchannelLogoutUri` (https) and `applicationType` (`web`, `spa`, `mobile`, `mcp`, `agent`, `service`, `device`; omitted on update keeps the current type). Registering an `mcp` application adds the baseline scopes `openid` and `mcp:connect` automatically. |
 | `POST /api/v1/clients/{clientId}/secret` | Rotate the secret (old one stops immediately). |
 | `PUT /api/v1/clients/{clientId}/status` | Kill switch: disable/enable an application. |
 | `DELETE /api/v1/clients/{clientId}` | Remove an application and its tokens. |

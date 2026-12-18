@@ -16,6 +16,9 @@ public static class ClientProperties
 
     /// <summary>What kind of application this is (see <see cref="ApplicationType"/>); absent on clients created before it existed.</summary>
     public const string ApplicationType = "application_type";
+
+    /// <summary>How a confidential client proves its identity at the token endpoint: see <see cref="ClientAuthMethod"/>. Absent = client_secret.</summary>
+    public const string AuthenticationMethod = "auth_method";
 }
 
 /// <summary>
@@ -50,6 +53,18 @@ public static class ApplicationType
         applicationType == Mcp ? ["openid", Common.AppScopes.McpConnect] : [];
 }
 
+/// <summary>How a client authenticates at the token endpoint (RFC 6749 section 2.3, RFC 7523).</summary>
+public static class ClientAuthMethod
+{
+    /// <summary>Shared secret (client_secret_basic / client_secret_post). The default for confidential clients.</summary>
+    public const string ClientSecret = "client_secret";
+    /// <summary>Signed JWT assertion verified against the client's registered public keys (RFC 7523 / OIDC private_key_jwt). No shared secret exists.</summary>
+    public const string PrivateKeyJwt = "private_key_jwt";
+    /// <summary>Public clients: no client authentication (PKCE protects the code).</summary>
+    public const string None = "none";
+    public static readonly string[] Confidential = [ClientSecret, PrivateKeyJwt];
+}
+
 public sealed record ClientDto(
     string ClientId,
     string DisplayName,
@@ -61,7 +76,12 @@ public sealed record ClientDto(
     IReadOnlyList<string> GrantTypes,
     IReadOnlyList<string> Scopes,
     string? BackchannelLogoutUri = null,
-    string? ApplicationType = null);
+    string? ApplicationType = null,
+    string AuthenticationMethod = ClientAuthMethod.ClientSecret,
+    bool RequirePushedAuthorization = false,
+    int? AccessTokenLifetimeSeconds = null,
+    IReadOnlyList<string>? KeyIds = null,
+    bool RequireConsent = false);
 
 public sealed class RegisterClientRequest
 {
@@ -91,6 +111,21 @@ public sealed class RegisterClientRequest
 
     /// <summary>Optional kind of application (web, spa, mobile, mcp, agent, service, device). Omitted = untyped.</summary>
     public string? ApplicationType { get; set; }
+
+    /// <summary>client_secret (default) or private_key_jwt (confidential only: needs <see cref="JsonWebKeySet"/>; no secret is created).</summary>
+    public string? AuthenticationMethod { get; set; }
+
+    /// <summary>Public keys (a JWK Set as JSON) the client signs its assertions with. Never private keys.</summary>
+    public string? JsonWebKeySet { get; set; }
+
+    /// <summary>The client must send its authorization request through the PAR endpoint (RFC 9126).</summary>
+    public bool RequirePushedAuthorization { get; set; }
+
+    /// <summary>A shorter access-token lifetime for this client (60 to 86400 seconds). Omitted = the server default.</summary>
+    public int? AccessTokenLifetimeSeconds { get; set; }
+
+    /// <summary>Third-party application: each user must approve the permissions it asks for once (a consent screen). First-party applications leave this off.</summary>
+    public bool RequireConsent { get; set; }
 }
 
 public sealed class UpdateClientRequest
@@ -106,6 +141,18 @@ public sealed class UpdateClientRequest
 
     /// <summary>Omitted = keep the current application type; a value changes it.</summary>
     public string? ApplicationType { get; set; }
+
+    /// <summary>Omitted = keep the stored key set; a value replaces it (key rotation). Confidential clients only.</summary>
+    public string? JsonWebKeySet { get; set; }
+
+    /// <summary>Omitted = keep.</summary>
+    public bool? RequirePushedAuthorization { get; set; }
+
+    /// <summary>Omitted = keep; 0 = back to the server default; otherwise 60 to 86400 seconds.</summary>
+    public int? AccessTokenLifetimeSeconds { get; set; }
+
+    /// <summary>Omitted = keep.</summary>
+    public bool? RequireConsent { get; set; }
 }
 
 /// <summary>The plain-text secret is returned exactly once and is never retrievable again.</summary>

@@ -90,8 +90,52 @@
     <input type="url" name="Input.BackchannelLogoutUri" value="@Model.Input.BackchannelLogoutUri" placeholder="https://app.example.com/signout-oidc" />
     <div class="hint">When a user signs out of the identity server, it POSTs a signed logout token here so this application ends that user's session too (OIDC Back-Channel Logout). https only.</div>
 
-    <label class="switch"><input type="checkbox" name="Input.AllowIntrospection" value="true" checked="@Model.Input.AllowIntrospection" /> Allow token introspection (for resource servers)</label>
-    <input type="hidden" name="Input.AllowIntrospection" value="false" />
+    <h2>Security options</h2>
+    <div class="two">
+        @if (Model.IsNew && Model.Input.ClientType != "public")
+        {
+            <div>
+                <label>Client authentication</label>
+                <select name="Input.AuthenticationMethod">
+                    <option value="client_secret" selected="@(Model.Input.AuthenticationMethod == "client_secret")">Client secret (shared secret, shown once)</option>
+                    <option value="private_key_jwt" selected="@(Model.Input.AuthenticationMethod == "private_key_jwt")">Private key JWT (no shared secret; register public keys)</option>
+                </select>
+                <div class="hint">Key-based authentication is the stronger choice for payment and other high-risk services.</div>
+            </div>
+        }
+        else if (!Model.IsNew)
+        {
+            <div><label>Client authentication</label><input type="text" value="@Model.Input.AuthenticationMethod" disabled /></div>
+        }
+        <div>
+            <label>Access token lifetime (seconds, optional)</label>
+            <input type="number" name="Input.AccessTokenLifetimeSeconds" min="60" max="86400" value="@Model.Input.AccessTokenLifetimeSeconds" />
+            <div class="hint">Shorter than the server default for sensitive clients (60 to 86400). Empty = server default.</div>
+        </div>
+    </div>
+    @if (Model.Input.ClientType != "public")
+    {
+        <label>Public keys (JWK Set, JSON)</label>
+        <textarea name="Input.JsonWebKeySet" placeholder='{"keys":[{"kty":"RSA","kid":"key-1","n":"...","e":"AQAB"}]}'></textarea>
+        <div class="hint">Public keys only, RSA 2048+ or EC P-256/384/521, each with a unique kid. Saving a new set replaces the old one (key rotation). Leave empty to keep the current keys.</div>
+    }
+    <label class="switch"><input type="checkbox" name="Input.RequirePushedAuthorization" value="true" checked="@Model.Input.RequirePushedAuthorization" /> Require pushed authorization requests (PAR, RFC 9126)</label>
+    <input type="hidden" name="Input.RequirePushedAuthorization" value="false" />
+    <div class="hint">The application must send its sign-in request to /connect/par first, so request parameters never travel through the browser. Only for applications that support it.</div>
+
+    <label class="switch"><input type="checkbox" name="Input.RequireConsent" value="true" checked="@Model.Input.RequireConsent" /> Ask users to approve this application (third-party)</label>
+    <input type="hidden" name="Input.RequireConsent" value="false" />
+    <div class="hint">Shows a consent screen listing the permissions, once per user. Leave off for your own applications.</div>
+
+    @if (Model.Input.ClientType == "public")
+    {
+        <div class="hint">Token introspection is only available to confidential applications (RFC 7662). A public application cannot authenticate to the introspection endpoint, so this option does not apply. Switch the type to Confidential if this application is a resource server.</div>
+    }
+    else
+    {
+        <label class="switch"><input type="checkbox" name="Input.AllowIntrospection" value="true" checked="@Model.Input.AllowIntrospection" /> Allow token introspection (for resource servers)</label>
+        <input type="hidden" name="Input.AllowIntrospection" value="false" />
+    }
 
     <div class="form-actions"><button class="btn primary" type="submit">@(Model.IsNew ? "Register application" : "Save changes")</button> <a class="btn" href="/admin/clients">Cancel</a></div>
 </form>

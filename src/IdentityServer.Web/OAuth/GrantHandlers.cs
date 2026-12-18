@@ -57,6 +57,10 @@ internal sealed class ClientCredentialsGrantHandler(
         // Only the scopes explicitly requested (and already validated against the client's permissions) are granted.
         var granted = request.GetScopes().ToList();
         var resources = await scopes.ResolveResourcesAsync(granted, context.CancellationToken);
+        if (!ResourceIndicators.AreAllowed(request, resources))
+        {
+            return OAuthResults.Forbid(Errors.InvalidTarget, ResourceIndicators.Description);
+        }
         var displayName = await applications.GetDisplayNameAsync(application, context.CancellationToken) ?? request.ClientId!;
 
         await audit.WriteAsync("auth.client_credentials.success", true, request.ClientId, $"scopes=[{string.Join(' ', granted)}]", actorOverride: request.ClientId, ct: context.CancellationToken);

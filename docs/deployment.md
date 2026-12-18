@@ -72,10 +72,10 @@ sudo cp deploy/appsettings.Production.example.json /opt/identity-server/appsetti
 sudo sed -i 's/\[IDENTITY_HOSTNAME\]/identity.example.com/g' /opt/identity-server/appsettings.Production.json
 ```
 
-Later updates must not overwrite the server's settings file:
+Later updates must not overwrite the server's settings file: (and must keep the generated certificates in `wwwroot/certs/`; `--delete` removes stray files from earlier builds, so never deploy two applications into one folder)
 
 ```bash
-sudo rsync -a --exclude 'appsettings.Production.json' publish/ /opt/identity-server/
+sudo rsync -a --delete --exclude 'appsettings.Production.json' --exclude 'wwwroot/certs/' publish/ /opt/identity-server/
 ```
 
 ## 2. Service user and permissions
@@ -160,29 +160,6 @@ Edit `/opt/identity-server/appsettings.Production.json` (`sudo nano`) and replac
 > `TokenServer:AllowEphemeralSigningKey` to `true`. Tokens are then signed with a key held in memory: every restart invalidates all issued tokens (everyone signs in
 > again), several instances cannot validate each other's tokens, and the server logs a warning on every start. Use it only as a stop-gap on a single instance.
 
-### Recommended: encrypt the session key ring at rest
-
-The keys that protect admin-panel session cookies, antiforgery tokens and password-reset links are stored in the database. Without this step, anyone who can
-read the database (a backup, a replica) can forge an admin session. Encrypt them with a certificate of their own (self-signed is fine; never the signing one):
-
-```bash
-sudo bash -c '
-set -e
-umask 077
-cd /etc/identityserver
-DP_PASS=$(openssl rand -base64 24)
-openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 -subj "/CN=identity-server-dataprotection" -keyout dp.tmp -out dpcrt.tmp
-openssl pkcs12 -export -inkey dp.tmp -in dpcrt.tmp -out dataprotection.pfx -passout "pass:$DP_PASS"
-rm -f dp.tmp dpcrt.tmp
-chown root:identityserver dataprotection.pfx
-chmod 640 dataprotection.pfx
-cd /opt/identity-server
-jq --arg p "$DP_PASS" ".Security.DataProtectionCertificatePath = \"/etc/identityserver/dataprotection.pfx\" | .Security.DataProtectionCertificatePassword = \$p" appsettings.Production.json > new.tmp
-chown root:identityserver new.tmp && chmod 640 new.tmp && mv new.tmp appsettings.Production.json
-'
-```
-
-Back it up with the signing certificate. If it is lost, everyone signs in again and unused password-reset links stop working; nothing else is affected.
 
 ## 4. Database
 
@@ -267,3 +244,23 @@ not sending `X-Forwarded-Proto` or `Security:KnownProxies` does not match the pr
 | Encryption key (`TokenServer:EncryptionKey`) | Invalidates all refresh tokens and authorization codes: everyone signs in again. |
 | Database password | Update the connection string in `appsettings.Production.json`, then `sudo systemctl restart identityserver`. |
 | HTTPS certificate | Automatic with certbot; nginx reloads it. No effect on tokens. |
+
+## Upgrading from OpenIddict 5
+
+This release moves from OpenIddict 5.8.0 to 7.10.1 (PAR, `private_key_jwt`, refresh-token reuse leeway). What happens to an existing installation:
+
+- **Database**: one migration (`OpenIddict7Upgrade`) widens `OpenIddictTokens.Type` to 150 characters. Existing tokens, keys, users and clients are kept. Apply it like any migration (section 4).
+- **Tokens already issued** keep working: access and refresh tokens issued before the upgrade are still accepted and redeemable (checked on a copy with the old and new builds sharing one database).
+- **Clients**: at first start `OpenIddictPermissionUpgradeSeeder` renames the endpoint permissions `ept:logout` -> `ept:end_session` and `ept:device` -> `ept:device_authorization`, and gives `authorization_code` clients the PAR permission. It is idempotent.
+- **Signing keys** are unchanged, so resource servers need no change.
+- **Rehearse first**: restore a production backup to a scratch database, start the new build against it, sign in, refresh a token, then go live. Keep the previous build and a backup for rollback; the migration only widens a column, so the old build still runs against the upgraded database.
+
+New settings (all optional, defaults keep the previous behaviour):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `TokenServer:RefreshTokenReuseLeewaySeconds` | `0` | Seconds during which presenting a *just-used* refresh token again is tolerated (a lost response, a double tap on a mobile network). `0` = any reuse revokes the whole token chain (strictest). 10-30 is a sensible production value for mobile clients. |
+| `Redis:ConnectionString`, `Redis:KeyPrefix` | empty | Shared rate limits across instances (see [scaling.md](scaling.md)). |
+| `Telemetry:OtlpEndpoint`, `Telemetry:ServiceName` | empty | Export traces and metrics over OTLP. |
+
+**Not delivered:** sender-constrained tokens (DPoP, RFC 9449, and mTLS-bound tokens, RFC 8705). OpenIddict 7 has no DPoP, and mTLS depends on how the reverse proxy forwards client certificates. Until then, use short `accessTokenLifetimeSeconds` for sensitive applications, `private_key_jwt` for service clients, and keep refresh-token rotation on.

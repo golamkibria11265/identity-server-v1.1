@@ -196,16 +196,189 @@ internal static class ClientRules
         if (grants.Contains(AppGrantTypes.AuthorizationCode))
         {
             descriptor.Permissions.Add(Permissions.Endpoints.Authorization);
-            descriptor.Permissions.Add(Permissions.Endpoints.Logout);
+            descriptor.Permissions.Add(Permissions.Endpoints.EndSession);
+            descriptor.Permissions.Add(Permissions.Endpoints.PushedAuthorization); // allowed for every code client; REQUIRED only where a requirement says so
             descriptor.Permissions.Add(Permissions.ResponseTypes.Code);
         }
         if (grants.Contains(AppGrantTypes.DeviceCode))
         {
-            descriptor.Permissions.Add(Permissions.Endpoints.Device);
+            descriptor.Permissions.Add(Permissions.Endpoints.DeviceAuthorization);
         }
         foreach (var scope in scopes)
         {
             descriptor.Permissions.Add(Permissions.Prefixes.Scope + scope);
+        }
+    }
+
+    public const int MinAccessTokenSeconds = 60;
+    public const int MaxAccessTokenSeconds = 86_400;
+    private const int MaxKeySetLength = 20_000;
+    private const int MaxKeys = 10;
+    private const int MinRsaBits = 2048;
+
+    /// <summary>Problems with the per-client security options (client authentication, PAR, token lifetime).</summary>
+    public static IEnumerable<string> SecurityProfileProblems(
+        string clientType, string? authenticationMethod, string? jsonWebKeySet, bool secretSupplied,
+        int? accessTokenSeconds, bool requirePar, IReadOnlyCollection<string> grantTypes, bool requireConsent = false)
+    {
+        var isPublic = clientType == ClientKind.Public;
+        var method = string.IsNullOrWhiteSpace(authenticationMethod) ? null : authenticationMethod.Trim().ToLowerInvariant();
+
+        if (isPublic)
+        {
+            if (method is not null and not ClientAuthMethod.None)
+            {
+                yield return "A public client cannot authenticate: it has no secret and no keys (PKCE protects its code).";
+            }
+            if (!string.IsNullOrWhiteSpace(jsonWebKeySet))
+            {
+                yield return "A public client cannot have a key set.";
+            }
+        }
+        else
+        {
+            if (method is not null && !ClientAuthMethod.Confidential.Contains(method))
+            {
+                yield return $"AuthenticationMethod must be one of: {string.Join(", ", ClientAuthMethod.Confidential)}.";
+            }
+            if (method == ClientAuthMethod.PrivateKeyJwt)
+            {
+                if (string.IsNullOrWhiteSpace(jsonWebKeySet))
+                {
+                    yield return "private_key_jwt requires JsonWebKeySet (the public keys the client signs with).";
+                }
+                if (secretSupplied)
+                {
+                    yield return "A private_key_jwt client has no shared secret: do not supply ClientSecret.";
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(jsonWebKeySet) && JsonWebKeySetProblem(jsonWebKeySet) is { } keyProblem)
+            {
+                yield return keyProblem;
+            }
+        }
+
+        if (accessTokenSeconds is { } seconds && (seconds < MinAccessTokenSeconds || seconds > MaxAccessTokenSeconds))
+        {
+            yield return $"AccessTokenLifetimeSeconds must be between {MinAccessTokenSeconds} and {MaxAccessTokenSeconds}.";
+        }
+        if (requirePar && !grantTypes.Contains(AppGrantTypes.AuthorizationCode))
+        {
+            yield return "Pushed authorization requests only apply to the authorization_code grant.";
+        }
+        if (requireConsent && !grantTypes.Contains(AppGrantTypes.AuthorizationCode))
+        {
+            yield return "Consent only applies to the authorization_code grant (a user must be present to approve).";
+        }
+    }
+
+    /// <summary>
+    /// A client key set must hold only PUBLIC, asymmetric, signing-capable keys with an id (so keys can be rotated): a leaked
+    /// private key or a shared (symmetric) key would let anyone impersonate the client.
+    /// </summary>
+    public static string? JsonWebKeySetProblem(string json)
+    {
+        if (json.Length > MaxKeySetLength)
+        {
+            return "JsonWebKeySet is too large.";
+        }
+        Microsoft.IdentityModel.Tokens.JsonWebKeySet set;
+        try
+        {
+            set = new Microsoft.IdentityModel.Tokens.JsonWebKeySet(json);
+        }
+        catch (Exception)
+        {
+            return "JsonWebKeySet is not a valid JWK Set (JSON with a \"keys\" array).";
+        }
+        if (set.Keys.Count is 0 or > MaxKeys)
+        {
+            return $"JsonWebKeySet must contain between 1 and {MaxKeys} keys.";
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in set.Keys)
+        {
+            if (string.IsNullOrWhiteSpace(key.Kid) || !ids.Add(key.Kid))
+            {
+                return "Every key needs a unique \"kid\".";
+            }
+            if (key.Use is not (null or "sig"))
+            {
+                return $"Key '{key.Kid}' must be a signing key (use \"sig\" or no use).";
+            }
+            switch (key.Kty)
+            {
+                case "RSA":
+                    if (!string.IsNullOrEmpty(key.D) || !string.IsNullOrEmpty(key.P) || !string.IsNullOrEmpty(key.Q)
+                        || !string.IsNullOrEmpty(key.DP) || !string.IsNullOrEmpty(key.DQ) || !string.IsNullOrEmpty(key.QI))
+                    {
+                        return $"Key '{key.Kid}' contains private key material. Register public keys only.";
+                    }
+                    if (string.IsNullOrEmpty(key.N) || string.IsNullOrEmpty(key.E))
+                    {
+                        return $"Key '{key.Kid}' is not a valid RSA public key.";
+                    }
+                    try
+                    {
+                        if (Microsoft.IdentityModel.Tokens.Base64UrlEncoder.DecodeBytes(key.N).Length * 8 < MinRsaBits)
+                        {
+                            return $"RSA key '{key.Kid}' must be at least {MinRsaBits} bits.";
+                        }
+                    }
+                    catch (FormatException)
+                    {
+                        return $"Key '{key.Kid}' is not a valid RSA public key.";
+                    }
+                    break;
+                case "EC":
+                    if (!string.IsNullOrEmpty(key.D))
+                    {
+                        return $"Key '{key.Kid}' contains private key material. Register public keys only.";
+                    }
+                    if (key.Crv is not ("P-256" or "P-384" or "P-521") || string.IsNullOrEmpty(key.X) || string.IsNullOrEmpty(key.Y))
+                    {
+                        return $"Key '{key.Kid}' must be an EC public key on P-256, P-384 or P-521.";
+                    }
+                    break;
+                default:
+                    return $"Key '{key.Kid}' has unsupported type '{key.Kty}': use RSA or EC (shared symmetric keys are not accepted).";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Stores the per-client security options on the descriptor (everything but the permissions).</summary>
+    public static void ApplySecurityProfile(
+        OpenIddictApplicationDescriptor descriptor, string authenticationMethod, string? jsonWebKeySet, bool requirePar, int? accessTokenSeconds, bool requireConsent = false)
+    {
+        descriptor.ConsentType = requireConsent ? ConsentTypes.Explicit : ConsentTypes.Implicit;
+
+        descriptor.Requirements.Remove(Requirements.Features.PushedAuthorizationRequests);
+        if (requirePar)
+        {
+            descriptor.Requirements.Add(Requirements.Features.PushedAuthorizationRequests);
+        }
+
+        descriptor.Settings.Remove(Settings.TokenLifetimes.AccessToken);
+        if (accessTokenSeconds is > 0)
+        {
+            descriptor.Settings[Settings.TokenLifetimes.AccessToken] =
+                TimeSpan.FromSeconds(accessTokenSeconds.Value).ToString("c", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        if (jsonWebKeySet is not null)
+        {
+            descriptor.JsonWebKeySet = new Microsoft.IdentityModel.Tokens.JsonWebKeySet(jsonWebKeySet);
+        }
+
+        if (authenticationMethod == ClientAuthMethod.ClientSecret || authenticationMethod == ClientAuthMethod.None)
+        {
+            descriptor.Properties.Remove(ClientProperties.AuthenticationMethod);
+        }
+        else
+        {
+            descriptor.Properties[ClientProperties.AuthenticationMethod] = System.Text.Json.JsonSerializer.SerializeToElement(authenticationMethod);
         }
     }
 

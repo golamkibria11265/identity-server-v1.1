@@ -75,6 +75,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IDataSeeder, ScopeSeeder>();
         services.AddScoped<IDataSeeder, BootstrapSuperAdminSeeder>();
         services.AddScoped<IDataSeeder, MfaSecretUpgradeSeeder>();
+        services.AddScoped<IDataSeeder, OpenIddictPermissionUpgradeSeeder>();
         services.AddHostedService<TokenPruningService>();
         return services;
     }

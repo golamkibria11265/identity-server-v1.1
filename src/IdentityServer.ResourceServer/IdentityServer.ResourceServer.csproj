@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageId>IdentityServer.ResourceServer</PackageId>
+    <Description>Validate access tokens from the identity server in an API or MCP server: strict JWT checks, scope policies, RFC 6750 challenges.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="OpenIddict.AspNetCore" Version="7.10.1" />
+  </ItemGroup>
+
+</Project>

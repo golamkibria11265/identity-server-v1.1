@@ -20,6 +20,8 @@ public static class WebServicesExtensions
 
         // OIDC Back-Channel Logout: server-to-server POSTs to applications, with a short timeout so sign-out never hangs.
         services.AddScoped<IBackchannelLogout, BackchannelLogoutService>();
+        services.AddScoped<IConsentStore, ConsentStore>();
+        services.AddSingleton<ConsentTickets>();
         services.AddHttpClient(BackchannelLogoutService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(5));
         return services;
     }

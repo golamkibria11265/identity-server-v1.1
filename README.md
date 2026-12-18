@@ -1,6 +1,6 @@
 # Identity Server
 
-Central OpenID Connect / OAuth 2.0 identity provider (ASP.NET Core 8, OpenIddict 5, EF Core, SQL Server) for
+Central OpenID Connect / OAuth 2.0 identity provider (ASP.NET Core 8, OpenIddict 7, EF Core, SQL Server) for
 multiple applications, with an administration panel and a management REST API.
 
 ## What it does
@@ -95,7 +95,6 @@ Rules that hold everywhere (panel and REST API), because they are enforced in th
 - service clients with the `identity.manage` scope act as the platform automation: they can manage everything except the super administrator account.
 - a role alone never opens the management API: a user token also needs `identity.manage`, which only confidential applications explicitly granted it can request, and only administrators ever receive.
 - outside Development the server refuses to start with insecure settings (plain-HTTP tokens, missing https `Issuer`, `AllowedHosts: *`, Swagger in Production, lockout/password below PCI-DSS 8.3.4/8.3.6, a session idle limit above 15 minutes per PCI-DSS 8.2.8).
-- set `Security:DataProtectionCertificatePath` (+ `Security:DataProtectionCertificatePassword`) to a dedicated certificate so the cookie key ring stored in the database is encrypted at rest.
 
 ### First start: what gets created automatically
 

@@ -59,6 +59,15 @@ internal sealed class ClientQueryService(IOpenIddictApplicationManager manager) 
             ? type.GetString()
             : null;
 
+        var clientType = await manager.GetClientTypeAsync(application, ct) ?? ClientKind.Confidential;
+        var method = clientType == ClientKind.Public ? ClientAuthMethod.None
+            : properties.TryGetValue(ClientProperties.AuthenticationMethod, out var stored) && stored.ValueKind == System.Text.Json.JsonValueKind.String
+                ? stored.GetString()! : ClientAuthMethod.ClientSecret;
+        var settings = await manager.GetSettingsAsync(application, ct);
+        int? lifetime = settings.TryGetValue(Settings.TokenLifetimes.AccessToken, out var span)
+            && TimeSpan.TryParse(span, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? (int)parsed.TotalSeconds : null;
+        var keys = await manager.GetJsonWebKeySetAsync(application, ct);
+
         return new ClientDto(
             clientId,
             await manager.GetDisplayNameAsync(application, ct) ?? clientId,
@@ -72,6 +81,11 @@ internal sealed class ClientQueryService(IOpenIddictApplicationManager manager) 
             permissions.Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
                 .Select(p => p[Permissions.Prefixes.Scope.Length..]).OrderBy(p => p).ToArray(),
             backchannel,
-            applicationType);
+            applicationType,
+            method,
+            (await manager.GetRequirementsAsync(application, ct)).Contains(Requirements.Features.PushedAuthorizationRequests),
+            lifetime,
+            keys?.Keys.Select(k => k.Kid).Where(k => k is not null).ToArray(),
+            await manager.HasConsentTypeAsync(application, ConsentTypes.Explicit, ct));
     }
 }

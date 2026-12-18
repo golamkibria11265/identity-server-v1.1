@@ -15,8 +15,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
-    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="5.8.0" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <!--
       Security pins: DataProtection 8.0.11 pulls System.Security.Cryptography.Xml 8.0.2 -> Pkcs 8.0.1, both with high-severity
       advisories (GHSA-37gx-xxp4-5rgx, GHSA-846f-f764-76mx). Pkcs also loads the .pfx signing certificate. Remove these pins

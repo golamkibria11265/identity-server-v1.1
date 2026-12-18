@@ -16,8 +16,8 @@ smallest possible amount of custom code.**
 | Role change | Rotates the security stamp, which rejects outstanding refresh tokens |
 | Scopes to token | `UserPrincipalFactory.CreateAsync` (called on code AND refresh) |
 | Audience | From scope -> resources mapping (`ResolveResourcesAsync`) |
-| Consent | `ConsentType.Implicit`: no consent screen |
-| Library | OpenIddict 5.8.0 |
+| Consent | `ConsentType.Implicit` (own applications, no screen) or `Explicit` per client (`requireConsent`: users approve third-party applications once at `/connect/consent`) |
+| Library | OpenIddict 7.10.1 (was 5.8.0; see [deployment.md](deployment.md#upgrading-from-openiddict-5)) |
 
 ## 2. Standard parts (no custom code)
 
@@ -105,7 +105,7 @@ Phase 3 is DONE (not committed): role permissions are applied to user tokens. Ru
 - MCP applications (`application_type = mcp`) are registered with the baseline `openid` + `mcp:connect` added automatically.
   `mcp:connect` is a protected, seeded scope; it carries no audience, so name each MCP server's own scopes (with that server's
   audience) in the application's allowed scopes for tool access.
-- Known OpenIddict 5.8 behavior: on refresh, the audience of the old token is carried over even when its scope was removed. The
+- Known OpenIddict 5.8 behavior (re-check after the 7.x upgrade): on refresh, the audience of the old token is carried over even when its scope was removed. The
   scope (the permission) is correctly removed, so resource servers MUST authorize on `scope`, not on `aud` alone.
   Removing a permission revokes the old access tokens of the members who held that scope (and have no other role granting it); a resource server that validates offline still sees them until they expire, at most 10 minutes (`TokenServer:AccessTokenMinutes`).
 

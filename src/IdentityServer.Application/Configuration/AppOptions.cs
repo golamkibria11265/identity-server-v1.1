@@ -29,6 +29,12 @@ public sealed class TokenServerOptions
     [Range(1, 30)] public int RefreshTokenDays { get; set; } = 7;
     [Range(1, 15)] public int AuthorizationCodeMinutes { get; set; } = 5;
 
+    /// <summary>
+    /// A refresh token may be presented again for this many seconds after it was redeemed (a mobile app that lost the response
+    /// and retries). After that, presenting it again is treated as theft: the whole chain is revoked. 0 = never allow reuse.
+    /// </summary>
+    [Range(0, 300)] public int RefreshTokenReuseLeewaySeconds { get; set; }
+
     /// <summary>Only for local development / automated tests (never behind the public internet).</summary>
     public bool AllowInsecureTransport { get; set; }
 }
@@ -101,4 +107,30 @@ public sealed class SeedScope
     public string Name { get; set; } = string.Empty;
     public string? DisplayName { get; set; }
     public List<string> Resources { get; set; } = [];
+}
+
+/// <summary>
+/// Optional shared state for running several instances behind a load balancer. Without it every instance counts requests on its
+/// own, so the effective rate limit is the configured limit times the number of instances.
+/// </summary>
+public sealed class RedisOptions
+{
+    public const string Section = "Redis";
+
+    /// <summary>StackExchange.Redis connection string (host:port,password=...,ssl=true). Empty = per-instance in-memory rate limits.</summary>
+    public string? ConnectionString { get; set; }
+
+    /// <summary>Prefix for every key, so several environments can share one Redis.</summary>
+    public string KeyPrefix { get; set; } = "identityserver:";
+}
+
+/// <summary>Optional export of traces and metrics (OpenTelemetry, OTLP). Nothing is exported unless an endpoint is set.</summary>
+public sealed class TelemetryOptions
+{
+    public const string Section = "Telemetry";
+
+    /// <summary>OTLP endpoint of a collector, for example http://otel-collector:4317. Empty = no export.</summary>
+    public string? OtlpEndpoint { get; set; }
+
+    public string ServiceName { get; set; } = "identity-server";
 }

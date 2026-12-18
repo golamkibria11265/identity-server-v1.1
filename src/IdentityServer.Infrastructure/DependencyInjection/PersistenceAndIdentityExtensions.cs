@@ -30,36 +30,9 @@ internal static class PersistenceAndIdentityExtensions
         });
 
         // Shared key ring: cookies, antiforgery and reset tokens keep working across restarts and multiple instances.
-        var dataProtection = services.AddDataProtection()
+        services.AddDataProtection()
             .SetApplicationName("IdentityServer")
             .PersistKeysToDbContext<DotNetContext>();
-
-        // Encrypt the key ring at rest. Without this, anyone who can read the database (a backup, a replica) can forge
-        // admin-panel session cookies. Use a certificate of its own, not the token-signing one.
-        var certificatePath = configuration["Security:DataProtectionCertificatePath"];
-        if (!string.IsNullOrWhiteSpace(certificatePath))
-        {
-            var path = SelfSignedCertificates.Resolve(certificatePath, env.ContentRootPath);
-            if (configuration.GetValue<bool>(SelfSignedCertificates.GenerateSetting))
-            {
-                SelfSignedCertificates.EnsureExists(path, configuration["Security:DataProtectionCertificatePassword"],
-                    "CN=identity-server-dataprotection", X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment);
-            }
-            if (!File.Exists(path))
-            {
-                throw new InvalidOperationException($"Security:DataProtectionCertificatePath '{path}' does not exist.");
-            }
-            var flags = OperatingSystem.IsWindows()
-                ? System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.MachineKeySet
-                : System.Security.Cryptography.X509Certificates.X509KeyStorageFlags.EphemeralKeySet;
-            var certificate = new System.Security.Cryptography.X509Certificates.X509Certificate2(
-                path, configuration["Security:DataProtectionCertificatePassword"], flags);
-            if (!certificate.HasPrivateKey)
-            {
-                throw new InvalidOperationException("The data protection certificate has no private key.");
-            }
-            dataProtection.ProtectKeysWithCertificate(certificate);
-        }
         return services;
     }
 
